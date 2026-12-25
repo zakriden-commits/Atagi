@@ -70,6 +70,8 @@ public class FSBCharacter : MonoBehaviour
                 return "Форма 2 — Зелёная форма + каска, надпись ФСБ";
             case FSBCharacterForm.ElegantGlassesTie:
                 return "Форма 3 — Элегантный костюм, очки, галстук с надписью ФСБ";
+            case FSBCharacterForm.UniformCap:
+                return "Форма 4 — Зелёная форма + кепка, надпись ФСБ";
             default:
                 return displayName;
         }

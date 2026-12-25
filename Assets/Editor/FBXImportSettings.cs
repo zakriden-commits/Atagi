@@ -28,6 +28,16 @@ public static class FBXImportSettings
         "Assets/Resources/Models/character_bus.fbx",
         "Assets/Resources/Models/character_taxi.fbx",
         "Assets/Resources/Models/character_fsb.fbx",
+        "Assets/Resources/Models/character_woman_casual.fbx",
+        "Assets/Resources/Models/character_woman_elegant.fbx",
+        "Assets/Resources/Models/character_woman_dress.fbx",
+        "Assets/Resources/Models/character_woman_sport.fbx",
+        "Assets/Resources/Models/character_guy_polo.fbx",
+        "Assets/Resources/Models/character_guy_jacket.fbx",
+        "Assets/Resources/Models/character_muscular.fbx",
+        "Assets/Resources/Models/character_fsb_balaclava.fbx",
+        "Assets/Resources/Models/character_fsb_helmet.fbx",
+        "Assets/Resources/Models/character_fsb_cap.fbx",
 
         // Low-poly Google Drive models (fallback / reference)
         "Assets/Resources/Models/Characters/citizen.fbx",

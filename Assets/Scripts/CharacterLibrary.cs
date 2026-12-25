@@ -33,6 +33,16 @@ public static class CharacterLibrary
     public const string RealisticCivilianKey = "character_civilian";
     public const string RealisticBusKey = "character_bus";
     public const string RealisticTaxiKey = "character_taxi";
+    public const string WomanCasualKey = "character_woman_casual";
+    public const string WomanElegantKey = "character_woman_elegant";
+    public const string WomanDressKey = "character_woman_dress";
+    public const string WomanSportKey = "character_woman_sport";
+    public const string GuyPoloKey = "character_guy_polo";
+    public const string GuyJacketKey = "character_guy_jacket";
+    public const string MuscularKey = "character_muscular";
+    public const string FsbBalaclavaKey = "character_fsb_balaclava";
+    public const string FsbHelmetKey = "character_fsb_helmet";
+    public const string FsbCapKey = "character_fsb_cap";
 
     public const string ResourceFolder = "Models/Characters/";
     public const string RealisticResourceFolder = "Models/";
@@ -151,6 +161,16 @@ public static class CharacterLibrary
             case RealisticCivilianKey: return "Гражданин (реалистичный)";
             case RealisticBusKey: return "Водитель автобуса (реалистичный)";
             case RealisticTaxiKey: return "Водитель такси (реалистичный)";
+            case WomanCasualKey: return "Девушка (повседневная одежда)";
+            case WomanElegantKey: return "Девушка (костюм)";
+            case WomanDressKey: return "Девушка (платье)";
+            case WomanSportKey: return "Девушка (спортивная)";
+            case GuyPoloKey: return "Парень (поло)";
+            case GuyJacketKey: return "Парень (куртка)";
+            case MuscularKey: return "Накачанный мужчина";
+            case FsbBalaclavaKey: return "Боец ФСБ (балаклава, зелёная форма)";
+            case FsbHelmetKey: return "Боец ФСБ (каска, зелёная форма)";
+            case FsbCapKey: return "Боец ФСБ (кепка, зелёная форма)";
             default: return key;
         }
     }

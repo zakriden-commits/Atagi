@@ -15,6 +15,20 @@ using UnityEngine.SceneManagement;
 ///   Assets/Resources/Models/character_civilian.fbx   (гражданин)
 ///   Assets/Resources/Models/character_bus.fbx        (водитель автобуса)
 ///   Assets/Resources/Models/character_taxi.fbx       (водитель такси)
+///   Assets/Resources/Models/character_fsb_balaclava.fbx (ФСБ №1: балаклава + зелёная форма)
+///   Assets/Resources/Models/character_fsb_helmet.fbx    (ФСБ №2: каска + зелёная форма)
+///   Assets/Resources/Models/character_fsb_cap.fbx       (ФСБ №4: кепка + зелёная форма)
+///   Assets/Resources/Models/character_woman_casual.fbx  (девушка, повседневная)
+///   Assets/Resources/Models/character_woman_elegant.fbx (девушка в костюме)
+///   Assets/Resources/Models/character_woman_dress.fbx   (девушка в платье)
+///   Assets/Resources/Models/character_woman_sport.fbx   (спортивная девушка)
+///   Assets/Resources/Models/character_guy_polo.fbx      (парень в поло)
+///   Assets/Resources/Models/character_guy_jacket.fbx    (парень в куртке)
+///   Assets/Resources/Models/character_muscular.fbx      (накачанный мужчина)
+/// Forms 1/2/4 use their own green-uniform bodies (balaclava/helmet/cap are
+/// part of the FBX, skinned to the Head bone); only the "ФСБ" TextMesh
+/// plates are added by this builder. Form 3 keeps character_fsb.fbx +
+/// glasses/tie add-ons.
 /// Each FSB form is the realistic character_fsb.fbx body (fitted to
 /// 1.80 m, feet at Y = 0, centred on XZ, facing +Z) + procedural add-ons
 /// (balaclava / cap / helmet / glasses / tie) with TextMesh "ФСБ".
@@ -26,10 +40,11 @@ using UnityEngine.SceneManagement;
 /// so the project still compiles and runs with zero errors.
 ///
 /// Menu:
-///   FSB / Build All 3 Characters   -> prefabs + materials + showcase scene
+///   FSB / Build All 4 Characters   -> prefabs + materials + showcase scene
 ///   FSB / Build Form 1 - Balaclava + Cap
 ///   FSB / Build Form 2 - Uniform + Helmet
 ///   FSB / Build Form 3 - Elegant + Glasses + Tie
+///   FSB / Build Form 4 - Uniform + Cap
 ///   FSB / Build Base Character Prefabs (FBX)
 ///   FSB / Build Showcase Scene Only
 ///
@@ -37,7 +52,8 @@ using UnityEngine.SceneManagement;
 ///   Assets/Prefabs/FSB_Form1_BalaclavaCap.prefab
 ///   Assets/Prefabs/FSB_Form2_UniformHelmet.prefab
 ///   Assets/Prefabs/FSB_Form3_ElegantGlassesTie.prefab
-///   Assets/Prefabs/Characters/*.prefab  (from all FBX skins: 5 realistic + 4 low-poly)
+///   Assets/Prefabs/FSB_Form4_UniformCap.prefab
+///   Assets/Prefabs/Characters/*.prefab  (from all FBX skins: 15 realistic + 4 low-poly)
 ///   Assets/Materials/*.mat
 ///   Assets/Scenes/FSB_Characters.unity
 /// </summary>
@@ -50,9 +66,15 @@ public static class FSBCharacterBuilder
     private const string Form1Prefab = "FSB_Form1_BalaclavaCap";
     private const string Form2Prefab = "FSB_Form2_UniformHelmet";
     private const string Form3Prefab = "FSB_Form3_ElegantGlassesTie";
+    private const string Form4Prefab = "FSB_Form4_UniformCap";
 
     /// <summary>Realistic MakeHuman FSB body (elegant suit outfit).</summary>
     private const string RealisticFsbFbxPath = "Assets/Resources/Models/character_fsb.fbx";
+
+    /// <summary>New green-uniform FSB bodies (balaclava / helmet / cap in the FBX).</summary>
+    private const string RealisticBalaclavaFbxPath = "Assets/Resources/Models/character_fsb_balaclava.fbx";
+    private const string RealisticHelmetFbxPath = "Assets/Resources/Models/character_fsb_helmet.fbx";
+    private const string RealisticCapFbxPath = "Assets/Resources/Models/character_fsb_cap.fbx";
 
     /// <summary>Legacy low-poly Drive skin, used only if the realistic one is missing.</summary>
     private const string FsbFbxPath = "Assets/Resources/Models/Characters/fsb.fbx";
@@ -64,15 +86,16 @@ public static class FSBCharacterBuilder
 
     // ------------------------------------------------------------------ menu
 
-    [MenuItem("FSB/Build All 3 Characters")]
+    [MenuItem("FSB/Build All 4 Characters")]
     public static void BuildAll()
     {
         BuildForm1();
         BuildForm2();
         BuildForm3();
+        BuildForm4();
         BuildShowcaseScene();
         AssetDatabase.Refresh();
-        Debug.Log("[FSB] All 3 characters built: " + PrefabFolder + "/ + showcase scene in " + SceneFolder);
+        Debug.Log("[FSB] All 4 characters built: " + PrefabFolder + "/ + showcase scene in " + SceneFolder);
     }
 
     [MenuItem("FSB/Build Form 1 - Balaclava + Cap")]
@@ -330,15 +353,110 @@ public static class FSBCharacterBuilder
         SavePrefab(root, Form3Prefab);
     }
 
+    [MenuItem("FSB/Build Form 4 - Uniform + Cap")]
+    public static void BuildForm4()
+    {
+        EnsureFolder(PrefabFolder);
+        EnsureFolder(MaterialFolder);
+
+        if (TryBuildForm4FromFBX())
+        {
+            return;
+        }
+        Debug.LogWarning("[FSB] No FSB FBX found (realistic or low-poly), building Form 4 procedurally.");
+
+        Material skin = GetMaterial("Skin", new Color(0.85f, 0.62f, 0.45f));
+        Material uniform = GetMaterial("Uniform_Green", new Color(0.23f, 0.33f, 0.16f));
+        Material uniformDark = GetMaterial("Uniform_GreenDark", new Color(0.16f, 0.24f, 0.11f));
+        Material capMat = GetMaterial("Cap_GreenDark", new Color(0.10f, 0.14f, 0.07f));
+        Material boots = GetMaterial("Black_Boots", new Color(0.03f, 0.03f, 0.03f));
+        Material glove = GetMaterial("Gloves_Black", new Color(0.05f, 0.05f, 0.05f));
+
+        GameObject root = CreateRoot(Form4Prefab, FSBCharacterForm.UniformCap,
+            "Форма 4 — Зелёная форма + кепка, надпись ФСБ");
+
+        BuildMuscularBody(root.transform, skin, uniform, uniform, uniform,
+            uniformDark, boots, skin, glove);
+
+        // Cap (procedural body is ~2.1 m tall, head centre ~2.00 m).
+        AddPart(root.transform, PrimitiveType.Cylinder, "Cap_Top",
+            new Vector3(0f, 2.16f, 0f), new Vector3(0.40f, 0.14f, 0.40f), Vector3.zero, capMat);
+        AddPart(root.transform, PrimitiveType.Sphere, "Cap_Crown",
+            new Vector3(0f, 2.22f, 0f), new Vector3(0.38f, 0.17f, 0.38f), Vector3.zero, capMat);
+        AddPart(root.transform, PrimitiveType.Box, "Cap_Brim",
+            new Vector3(0f, 2.10f, 0.24f), new Vector3(0.33f, 0.035f, 0.18f), Vector3.zero, capMat);
+
+        AddText(root.transform, "ФСБ", "Cap_Text_FSB",
+            new Vector3(0f, 2.17f, 0.20f), new Vector3(-8f, 0f, 0f),
+            48, 0.0035f, new Color(1f, 1f, 1f));
+        AddText(root.transform, "ФСБ", "Chest_Text_FSB",
+            new Vector3(0f, 1.56f, 0.32f), Vector3.zero,
+            64, 0.006f, new Color(1f, 1f, 1f));
+
+        SavePrefab(root, Form4Prefab);
+    }
+
+    private static bool TryBuildForm4FromFBX()
+    {
+        bool usedPreferred;
+        GameObject root = CreateFBXRoot(Form4Prefab, FSBCharacterForm.UniformCap,
+            "Форма 4 — Зелёная форма + кепка ФСБ (реалистичная FBX-модель)",
+            RealisticCapFbxPath, out usedPreferred);
+        if (root == null)
+        {
+            return false;
+        }
+        if (usedPreferred)
+        {
+            // character_fsb_cap.fbx already includes the green uniform + cap:
+            // only the ФСБ plates are added (fitted 1.80 m body, jacket
+            // front surface ~Z +0.16, cap front ~Z +0.13 at ~1.80 m).
+            AddText(root.transform, "ФСБ", "Chest_Text_FSB",
+                new Vector3(0f, 1.42f, 0.168f), Vector3.zero,
+                64, 0.0038f, new Color(1f, 1f, 1f));
+            AddText(root.transform, "ФСБ", "Back_Text_FSB",
+                new Vector3(0f, 1.42f, -0.168f), new Vector3(0f, 180f, 0f),
+                64, 0.0038f, new Color(1f, 1f, 1f));
+            AddText(root.transform, "ФСБ", "Cap_Text_FSB",
+                new Vector3(0f, 1.795f, 0.138f), new Vector3(-8f, 0f, 0f),
+                48, 0.002f, new Color(1f, 1f, 1f));
+            SavePrefab(root, Form4Prefab);
+            return true;
+        }
+
+        Material capMat = GetMaterial("Cap_GreenDark", new Color(0.10f, 0.14f, 0.07f));
+        AddPart(root.transform, PrimitiveType.Cylinder, "Cap_Top",
+            new Vector3(0f, 1.80f, 0f), new Vector3(0.23f, 0.08f, 0.23f), Vector3.zero, capMat);
+        AddPart(root.transform, PrimitiveType.Sphere, "Cap_Crown",
+            new Vector3(0f, 1.84f, 0f), new Vector3(0.21f, 0.10f, 0.21f), Vector3.zero, capMat);
+        AddPart(root.transform, PrimitiveType.Box, "Cap_Brim",
+            new Vector3(0f, 1.775f, 0.13f), new Vector3(0.19f, 0.02f, 0.11f), Vector3.zero, capMat);
+        AddText(root.transform, "ФСБ", "Cap_Text_FSB",
+            new Vector3(0f, 1.825f, 0.105f), new Vector3(-8f, 0f, 0f),
+            48, 0.002f, new Color(1f, 1f, 1f));
+        AddText(root.transform, "ФСБ", "Chest_Text_FSB",
+            new Vector3(0f, 1.42f, 0.16f), Vector3.zero,
+            64, 0.0038f, new Color(1f, 1f, 1f));
+
+        SavePrefab(root, Form4Prefab);
+        return true;
+    }
+
     [MenuItem("FSB/Build Base Character Prefabs (FBX)")]
     public static void BuildBaseCharacterPrefabs()
     {
         EnsureFolder(CharacterPrefabFolder);
 
         // Realistic MakeHuman set (primary) + low-poly Drive set (reference).
+        // Heights are the native heights of each skin (women ~1.60 m stay
+        // 1.60 m; men are normalised to 1.80 m).
         string[] keys =
         {
             "character", "character_civilian", "character_bus", "character_taxi", "character_fsb",
+            "character_woman_casual", "character_woman_elegant", "character_woman_dress",
+            "character_woman_sport", "character_guy_polo", "character_guy_jacket",
+            "character_muscular",
+            "character_fsb_balaclava", "character_fsb_helmet", "character_fsb_cap",
             "citizen", "taxi_driver", "bus_driver", "fsb"
         };
         string[] paths =
@@ -348,10 +466,28 @@ public static class FSBCharacterBuilder
             "Assets/Resources/Models/character_bus.fbx",
             "Assets/Resources/Models/character_taxi.fbx",
             "Assets/Resources/Models/character_fsb.fbx",
+            "Assets/Resources/Models/character_woman_casual.fbx",
+            "Assets/Resources/Models/character_woman_elegant.fbx",
+            "Assets/Resources/Models/character_woman_dress.fbx",
+            "Assets/Resources/Models/character_woman_sport.fbx",
+            "Assets/Resources/Models/character_guy_polo.fbx",
+            "Assets/Resources/Models/character_guy_jacket.fbx",
+            "Assets/Resources/Models/character_muscular.fbx",
+            "Assets/Resources/Models/character_fsb_balaclava.fbx",
+            "Assets/Resources/Models/character_fsb_helmet.fbx",
+            "Assets/Resources/Models/character_fsb_cap.fbx",
             "Assets/Resources/Models/Characters/citizen.fbx",
             "Assets/Resources/Models/Characters/taxi_driver.fbx",
             "Assets/Resources/Models/Characters/bus_driver.fbx",
             "Assets/Resources/Models/Characters/fsb.fbx"
+        };
+        float[] heights =
+        {
+            1.80f, 1.80f, 1.80f, 1.80f, 1.80f,
+            1.60f, 1.61f, 1.59f, 1.60f, 1.79f, 1.77f,
+            1.80f,
+            1.80f, 1.80f, 1.80f,
+            1.80f, 1.80f, 1.80f, 1.80f
         };
 
         for (int i = 0; i < keys.Length; i++)
@@ -369,8 +505,8 @@ public static class FSBCharacterBuilder
             body.transform.localRotation = Quaternion.identity;
             body.transform.localScale = Vector3.one;
 
-            // Normalise: exactly 1.80 m tall, feet at Y = 0, centred on XZ.
-            FitBodyToHeight(body, TargetHeight);
+            // Normalise to the skin's native height (feet at Y = 0, centred on XZ).
+            FitBodyToHeight(body, heights[i]);
 
             if (body.GetComponent<Animator>() == null)
             {
@@ -398,10 +534,36 @@ public static class FSBCharacterBuilder
     /// </summary>
     private static GameObject CreateFBXRoot(string prefabName, FSBCharacterForm form, string label)
     {
-        GameObject root = CreateFBXRootFromPath(RealisticFsbFbxPath, prefabName, form, label);
+        bool usedPreferred;
+        return CreateFBXRoot(prefabName, form, label, RealisticFsbFbxPath, out usedPreferred);
+    }
+
+    /// <summary>
+    /// Tries the form's own realistic body first (e.g. the green-uniform
+    /// balaclava/helmet/cap FBX), then character_fsb.fbx, then the
+    /// low-poly fsb.fbx. <paramref name="usedPreferred"/> is true only
+    /// when the first body was used (its balaclava/helmet/cap is already
+    /// part of the mesh, skinned to the Head bone).
+    /// </summary>
+    private static GameObject CreateFBXRoot(string prefabName, FSBCharacterForm form, string label,
+        string preferredRealisticPath, out bool usedPreferred)
+    {
+        usedPreferred = false;
+        GameObject root = CreateFBXRootFromPath(preferredRealisticPath, prefabName, form, label);
         if (root != null)
         {
+            usedPreferred = true;
             return root;
+        }
+        if (!string.Equals(preferredRealisticPath, RealisticFsbFbxPath))
+        {
+            Debug.LogWarning("[FSB] Form body not found (" + preferredRealisticPath +
+                "), trying " + RealisticFsbFbxPath);
+            root = CreateFBXRootFromPath(RealisticFsbFbxPath, prefabName, form, label);
+            if (root != null)
+            {
+                return root;
+            }
         }
         Debug.LogWarning("[FSB] Realistic model not found (" + RealisticFsbFbxPath +
             "), trying low-poly fallback: " + FsbFbxPath);
@@ -484,11 +646,28 @@ public static class FSBCharacterBuilder
 
     private static bool TryBuildForm1FromFBX()
     {
+        bool usedPreferred;
         GameObject root = CreateFBXRoot(Form1Prefab, FSBCharacterForm.BalaclavaCap,
-            "Форма 1 — Балаклава + кепка ФСБ (реалистичная FBX-модель)");
+            "Форма 1 — Балаклава + зелёная форма ФСБ (реалистичная FBX-модель)",
+            RealisticBalaclavaFbxPath, out usedPreferred);
         if (root == null)
         {
             return false;
+        }
+        if (usedPreferred)
+        {
+            // character_fsb_balaclava.fbx already has the balaclava (with
+            // eye/mouth holes, skinned to Head) and the green uniform:
+            // only the ФСБ plates are added (fitted 1.80 m body, jacket
+            // front surface ~Z +0.16, back ~Z -0.16).
+            AddText(root.transform, "ФСБ", "Chest_Text_FSB",
+                new Vector3(0f, 1.42f, 0.168f), Vector3.zero,
+                64, 0.0038f, new Color(1f, 1f, 1f));
+            AddText(root.transform, "ФСБ", "Back_Text_FSB",
+                new Vector3(0f, 1.42f, -0.168f), new Vector3(0f, 180f, 0f),
+                64, 0.0038f, new Color(1f, 1f, 1f));
+            SavePrefab(root, Form1Prefab);
+            return true;
         }
         Material capMat = GetMaterial("Cap_Black", new Color(0.06f, 0.06f, 0.07f));
         Material balaclava = GetMaterial("Balaclava_Black", new Color(0.04f, 0.04f, 0.04f));
@@ -532,11 +711,29 @@ public static class FSBCharacterBuilder
 
     private static bool TryBuildForm2FromFBX()
     {
+        bool usedPreferred;
         GameObject root = CreateFBXRoot(Form2Prefab, FSBCharacterForm.UniformHelmet,
-            "Форма 2 — Зелёная форма + каска (реалистичная FBX-модель)");
+            "Форма 2 — Зелёная форма + каска (реалистичная FBX-модель)",
+            RealisticHelmetFbxPath, out usedPreferred);
         if (root == null)
         {
             return false;
+        }
+        if (usedPreferred)
+        {
+            // character_fsb_helmet.fbx already has the helmet (skinned to
+            // Head) and the green uniform: only the ФСБ plates are added.
+            AddText(root.transform, "ФСБ", "Chest_Text_FSB",
+                new Vector3(0f, 1.44f, 0.17f), Vector3.zero,
+                64, 0.0038f, new Color(1f, 0.9f, 0.3f));
+            AddText(root.transform, "ФСБ", "Back_Text_FSB",
+                new Vector3(0f, 1.44f, -0.158f), new Vector3(0f, 180f, 0f),
+                64, 0.0038f, new Color(1f, 0.9f, 0.3f));
+            AddText(root.transform, "ФСБ", "Helmet_Text_FSB",
+                new Vector3(0f, 1.78f, 0.152f), new Vector3(-14f, 0f, 0f),
+                48, 0.002f, new Color(1f, 1f, 1f));
+            SavePrefab(root, Form2Prefab);
+            return true;
         }
         Material helmetMat = GetMaterial("Helmet_Green", new Color(0.20f, 0.30f, 0.14f));
         Material uniform = GetMaterial("Uniform_Green", new Color(0.23f, 0.33f, 0.16f));
@@ -901,9 +1098,9 @@ public static class FSBCharacterBuilder
         camera.transform.LookAt(new Vector3(0f, 1.1f, 0f));
         cameraObject.tag = "MainCamera";
 
-        // Place the three prefabs side by side.
-        string[] prefabNames = { Form1Prefab, Form2Prefab, Form3Prefab };
-        float[] positionsX = { -2.2f, 0f, 2.2f };
+        // Place the four prefabs side by side.
+        string[] prefabNames = { Form1Prefab, Form2Prefab, Form3Prefab, Form4Prefab };
+        float[] positionsX = { -3.3f, -1.1f, 1.1f, 3.3f };
         for (int i = 0; i < prefabNames.Length; i++)
         {
             string prefabPath = PrefabFolder + "/" + prefabNames[i] + ".prefab";
