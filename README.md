@@ -24,6 +24,13 @@ Docs/Characters/INSTRUCTIONS.md инструкция из Drive
 Рост каждой модели ~1.77 м; билдер сам нормирует тело ровно под **1.80 м**,
 ноги на Y = 0, центр по XZ, лицо в +Z.
 
+Фотографии-превью реалистичных моделей (спереди, в три четверти, сбоку +
+обзорный лист) лежат в [`Docs/Characters/Realistic/`](Docs/Characters/Realistic/)
+и в Google Drive: https://drive.google.com/drive/folders/1Qhh5SHaJZGj0kYTHoaNvTYh2dq4ov_yu
+Там же файл **КАК_СОБРАНА_МОДЕЛЬ.txt** — пошагово, откуда взята модель,
+как проверена и как собираются формы ФСБ. Учти: `character.fbx` и
+`character_civilian.fbx` в исходном архиве — один и тот же файл.
+
 ## 3 формы ФСБ (на базе реалистичной character_fsb.fbx)
 
 | # | Префаб | Что внутри |
