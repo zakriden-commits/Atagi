@@ -33,7 +33,7 @@ new bool:g_Fly[MAX_PLAYERS];
 // ------------------------------------------------------------
 stock IsAdmin(playerid)
 {
-    return IsPlayerRconAdmin(playerid);
+    return IsPlayerAdmin(playerid);
 }
 
 stock Denied(playerid)
@@ -92,7 +92,7 @@ stock ToggleFly(playerid)
     if (g_Fly[playerid])
     {
         GivePlayerWeapon(playerid, 46, 1); // джетпак
-        SetPlayerSpecialAction(playerid, SPECIAL_ACTION_USE_JETPACK);
+        SetPlayerSpecialAction(playerid, SPECIAL_ACTION_USEJETPACK);
         AdminMsg(playerid, "[Atagi] Полёт: ВКЛ. Вверх/вниз — пробел и Ctrl, направление — WASD.");
     }
     else
