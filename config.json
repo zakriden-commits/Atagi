@@ -1,0 +1,34 @@
+{
+  "name": "Atagi Local",
+  "language": "Russian",
+  "announce": false,
+  "website": "www.atagi.local",
+  "enable_query": true,
+  "max_players": 50,
+  "password": "",
+  "network": {
+    "port": 7777,
+    "allow_037_clients": true
+  },
+  "game": {
+    "mode": "Atagi Local"
+  },
+  "pawn": {
+    "main_scripts": [
+      "atagi 1"
+    ],
+    "side_scripts": [],
+    "legacy_plugins": []
+  },
+  "rcon": {
+    "allow_teleport": false,
+    "enable": true,
+    "password": "atagi123"
+  },
+  "logging": {
+    "enable": true,
+    "file": "log.txt",
+    "log_chat": true,
+    "log_deaths": true
+  }
+}
