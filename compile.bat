@@ -1,5 +1,6 @@
 @echo off
 chcp 1251 > nul
+cd /d "%~dp0"
 title Compile Atagi Local
 echo Compiling gamemodes\atagi.pwn ...
 echo.
