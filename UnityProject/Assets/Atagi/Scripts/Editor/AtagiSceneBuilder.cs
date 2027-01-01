@@ -197,6 +197,10 @@ namespace Atagi.Game.EditorTools
             // Resources/Atagi/Characters/Ryzhik (FBX из Mixamo/CC0) вместе с Animator,
             // а пока модели нет — покажет нейтральную капсулу-заглушку.
             // Кубического «тела из примитивов» в проекте больше нет.
+            var combat = root.AddComponent<PlayerCombat>();
+            SetPrivateField(combat, "input", input);
+            SetPrivateField(combat, "motor", motor);
+
             var view = root.AddComponent<PlayerView>();
             SetPrivateField(view, "modelResource", PlayerView.DefaultModelResource);
 

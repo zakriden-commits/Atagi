@@ -29,6 +29,9 @@ namespace Atagi.Game.Character
         public bool MinimapModePressed { get; private set; }
         public bool ToggleCursorPressed { get; private set; }
 
+        /// <summary>Удар (ЛКМ).</summary>
+        public bool AttackPressed { get; private set; }
+
         private void Update()
         {
             if (!IsEnabled)
@@ -41,6 +44,7 @@ namespace Atagi.Game.Character
                 ZoomDelta = 0f;
                 MinimapModePressed = false;
                 ToggleCursorPressed = false;
+                AttackPressed = false;
                 return;
             }
 
@@ -82,11 +86,13 @@ namespace Atagi.Game.Character
             {
                 Look = mouse.delta.ReadValue();
                 ZoomDelta = mouse.scroll.ReadValue().y;
+                AttackPressed = mouse.leftButton.wasPressedThisFrame;
             }
             else
             {
                 Look = Vector2.zero;
                 ZoomDelta = 0f;
+                AttackPressed = false;
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
             Move = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
@@ -101,6 +107,7 @@ namespace Atagi.Game.Character
             WalkHeld = Input.GetKey(KeyCode.CapsLock);
             MinimapModePressed = Input.GetKeyDown(KeyCode.M);
             ToggleCursorPressed = Input.GetKeyDown(KeyCode.Escape);
+            AttackPressed = Input.GetMouseButtonDown(0);
 #else
             Move = Vector2.zero;
             Look = Vector2.zero;
@@ -110,6 +117,7 @@ namespace Atagi.Game.Character
             WalkHeld = false;
             MinimapModePressed = false;
             ToggleCursorPressed = false;
+            AttackPressed = false;
             Debug.LogWarning("[Atagi] Не включён ни один модуль ввода (Input System / Input Manager).");
 #endif
         }
@@ -120,6 +128,7 @@ namespace Atagi.Game.Character
             JumpPressed = false;
             MinimapModePressed = false;
             ToggleCursorPressed = false;
+            AttackPressed = false;
             ZoomDelta = 0f;
         }
     }

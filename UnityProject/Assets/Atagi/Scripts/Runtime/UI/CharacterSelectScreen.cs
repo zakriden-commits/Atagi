@@ -13,10 +13,11 @@ namespace Atagi.Game.UI
     /// </summary>
     public sealed class CharacterSelectScreen : MonoBehaviour
     {
-        public const string PortraitResource = "Atagi/UI/Ryzhik_Select";
+        private const string ModelResource = "Atagi/Characters/Ryzhik";
 
         private Action<string> _onChosen;
         private Canvas _canvas;
+        private CharacterPreviewStage _preview;
         private bool _chosen;
 
         public static CharacterSelectScreen Create(string nickname, Action<string> onChosen)
@@ -85,39 +86,26 @@ namespace Atagi.Game.UI
             Image frameBackground = UiKit.CreateImage("FrameBg", frame, UiKit.RoundedSprite(14), new Color(0.10f, 0.17f, 0.24f, 1f));
             UiKit.Stretch(frameBackground.rectTransform);
 
-            Texture2D portrait = null;
+            // Живое 3D-превью: та же модель, что и в игре (никаких «похожих» картинок).
+            _preview = CharacterPreviewStage.Create(ModelResource);
 
-            if (!string.IsNullOrEmpty(PortraitResource))
-                portrait = Resources.Load<Texture2D>(PortraitResource);
+            RawImage screen = UiKit.CreateRawImage("Preview", frame, Color.white);
+            UiKit.Stretch(screen.rectTransform, 6f, 6f, 6f, 6f);
+            screen.texture = _preview != null ? _preview.Texture : null;
 
-            if (portrait != null)
-            {
-                RawImage photo = UiKit.CreateRawImage("Portrait", frame, Color.white);
-                UiKit.Stretch(photo.rectTransform, 6f, 6f, 6f, 6f);
-                photo.texture = portrait;
-
-                var aspect = photo.gameObject.AddComponent<AspectRatioFitter>();
-                aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-                aspect.aspectRatio = (float)portrait.width / Mathf.Max(1, portrait.height);
-            }
-            else
-            {
-                // Заглушка: круг-портрет + инициал, если картинку ещё не положили.
-                Image blob = UiKit.CreateImage("Blob", frame, UiKit.CircleSprite(256), new Color(0.76f, 0.49f, 0.32f, 0.9f));
-                UiKit.Place(blob.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(150f, 150f));
-
-                Image shoulders = UiKit.CreateImage("Shoulders", frame, UiKit.RoundedSprite(26), new Color(0.26f, 0.31f, 0.40f, 1f));
-                UiKit.Place(shoulders.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(230f, 74f));
-
-                Text initial = UiKit.CreateText("Initial", frame, "Р", 64, new Color(0.10f, 0.08f, 0.06f, 0.85f), TextAnchor.MiddleCenter, FontStyle.Bold);
-                UiKit.Place(initial.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(150f, 150f));
-            }
+            var mask = frame.gameObject.AddComponent<RectMask2D>();
 
             Image badge = UiKit.CreateRoundedPanel("Badge", frame, new Color(0.15f, 0.52f, 0.42f, 0.95f), 10);
             UiKit.Place(badge.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -12f), new Vector2(112f, 24f));
 
             Text badgeText = UiKit.CreateText("BadgeText", badge.rectTransform, "СТАРТОВЫЙ", 11, new Color(1f, 1f, 1f, 0.9f), TextAnchor.MiddleCenter);
             UiKit.Stretch(badgeText.rectTransform, 6f, 2f, 6f, 2f);
+        }
+
+        private void OnDestroy()
+        {
+            if (_preview != null)
+                Destroy(_preview.gameObject);
         }
 
         private void Select(string skinId)

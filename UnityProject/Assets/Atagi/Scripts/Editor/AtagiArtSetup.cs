@@ -93,17 +93,19 @@ namespace Atagi.Game.EditorTools
             AnimationClip run;
             AnimationClip jump;
             AnimationClip fall;
+            AnimationClip attack;
 
             clips.TryGetValue("idle", out idle);
             clips.TryGetValue("walk", out walk);
             clips.TryGetValue("run", out run);
             clips.TryGetValue("jump", out jump);
             clips.TryGetValue("fall", out fall);
+            clips.TryGetValue("attack", out attack);
 
             if (jump == null)
                 jump = fall;
 
-            AnimatorController controller = BuildController(idle, walk, run, jump, fall, interactive);
+            AnimatorController controller = BuildController(idle, walk, run, jump, fall, attack, interactive);
 
             if (controller == null)
                 return false;
@@ -116,7 +118,8 @@ namespace Atagi.Game.EditorTools
             Debug.Log("<b>[Atagi]</b> «Рыжик» готов: " + CharacterPrefabPath +
                       "\nРиг: " + (humanoid ? "Humanoid" : "Generic (Humanoid не смапился)") +
                       "\nКлипы — idle: " + ClipName(idle) + ", walk: " + ClipName(walk) +
-                      ", run: " + ClipName(run) + ", jump: " + ClipName(jump) + ", fall: " + ClipName(fall));
+                      ", run: " + ClipName(run) + ", jump: " + ClipName(jump) +
+                      ", fall: " + ClipName(fall) + ", удар: " + ClipName(attack));
 
             if (walk == null && run != null)
                 Debug.LogWarning("[Atagi] Нет клипа ходьбы (walk) — на малой скорости используется бег. " +
@@ -179,6 +182,9 @@ namespace Atagi.Game.EditorTools
         private static string RoleOf(string assetPath)
         {
             string name = Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
+
+            if (name.Contains("punch") || name.Contains("hook") || name.Contains("attack") || name.Contains("hit"))
+                return "attack";
 
             if (name.Contains("idle"))
                 return "idle";
@@ -300,7 +306,7 @@ namespace Atagi.Game.EditorTools
 
         /// <summary>BlendTree Idle/Walk/Run по параметру Speed + состояния Jump и Fall.</summary>
         private static AnimatorController BuildController(AnimationClip idle, AnimationClip walk, AnimationClip run,
-            AnimationClip jump, AnimationClip fall, bool interactive)
+            AnimationClip jump, AnimationClip fall, AnimationClip attack, bool interactive)
         {
             if (idle == null && walk == null && run == null)
             {
@@ -323,6 +329,7 @@ namespace Atagi.Game.EditorTools
             controller.AddParameter("MotionSpeed", AnimatorControllerParameterType.Float);
             controller.AddParameter("Grounded", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Jump", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -382,6 +389,23 @@ namespace Atagi.Game.EditorTools
                     fallToGround.duration = 0.12f;
                     fallToGround.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
                 }
+            }
+
+            if (attack != null)
+            {
+                AnimatorState attackState = machine.AddState("Attack");
+                attackState.motion = attack;
+
+                AnimatorStateTransition toAttack = locomotion.AddTransition(attackState);
+                toAttack.hasExitTime = false;
+                toAttack.duration = 0.06f;
+                toAttack.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAttack.canTransitionToSelf = false;
+
+                AnimatorStateTransition fromAttack = attackState.AddTransition(locomotion);
+                fromAttack.hasExitTime = true;
+                fromAttack.exitTime = 0.82f;
+                fromAttack.duration = 0.1f;
             }
 
             EditorUtility.SetDirty(controller);
