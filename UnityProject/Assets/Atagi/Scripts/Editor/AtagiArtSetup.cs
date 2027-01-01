@@ -803,6 +803,7 @@ namespace Atagi.Game.EditorTools
             }
 
             MakeModelsReadable(StationFolder);
+            AtagiKitTextures.RelinkAll();
 
             string report = "Папка кита: " + StationFolder +
                             "\n\nЕсть: " + (present.Count > 0 ? string.Join(", ", present.ToArray()) : "—") +

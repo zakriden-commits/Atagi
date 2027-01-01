@@ -82,7 +82,7 @@ namespace Atagi.Game.EditorTools
             new Entry("1n3PcOhCdBKgFvYyj7y15aOuj2P0T2PMF", "kenney_city-kit-commercial_2.1.zip", Kind.ZipModels, StationFolder + "/CityKitCommercial"),
             new Entry("1VpYlno3ClwuFC7sFkeqxK9HhXvk3eB1a", "kenney_city-kit-roads.zip", Kind.ZipModels, StationFolder + "/CityKitRoads"),
             new Entry("17q6iQ4Sg9U-7hZlJ3NjVlzX7yQfxaQbM", "road-pack.fbx", Kind.Model, StationFolder + "/RoadPack"),
-            new Entry("1bw7Zu2aTzb-wru-9WePUK7DTAHDxCvkL", "models.fbx", Kind.Model, StationFolder + "/PsxModels"),
+            new Entry("1k1wm2M1YkXVjtXwlW9fqze1RXfKgrky", "Models pack psx.zip", Kind.ZipModels, StationFolder + "/PsxModels"),
             new Entry("1Q05MuhmBY-X9gTqs-rW-WccK226jQ-6S", "snow_01_translucent_2k.png", Kind.Texture, TextureFolder),
             new Entry("1BaGzqfmIc2dpXhuEXaBsDpMfF49MBFDO", "snow_01_disp_2k.png", Kind.Texture, TextureFolder),
             new Entry("19rhfBt5Q0RQEAbLvl8YyGcBnj76mapgb", "snow_01_rough_2k.jpg", Kind.Texture, TextureFolder)
@@ -320,8 +320,13 @@ namespace Atagi.Game.EditorTools
         {
             if (entry.Kind == Kind.ZipModels)
             {
-                ExtractZip(tempFile, entry.TargetFolder);
+                int extracted = ExtractZip(tempFile, entry.TargetFolder);
                 AssetDatabase.Refresh();
+
+                if (extracted > 0)
+                    ReimportModels(entry.TargetFolder);
+
+                AtagiKitTextures.RelinkAll();
                 return;
             }
 
@@ -332,8 +337,9 @@ namespace Atagi.Game.EditorTools
         }
 
         /// <summary>Распаковывает только нужные расширения (модели и текстуры), сохраняя структуру.</summary>
-        private static void ExtractZip(string zipPath, string targetFolder)
+        private static int ExtractZip(string zipPath, string targetFolder)
         {
+            int extracted = 0;
             EnsureFolder(targetFolder);
 
             using (FileStream stream = File.OpenRead(zipPath))
@@ -361,10 +367,27 @@ namespace Atagi.Game.EditorTools
                         continue;
 
                     item.ExtractToFile(destination);
+                    extracted++;
                 }
             }
 
-            Debug.Log("[Atagi] Распакован кит: " + Path.GetFileName(zipPath) + " → " + targetFolder);
+            Debug.Log("[Atagi] Распакован кит: " + Path.GetFileName(zipPath) + " → " + targetFolder +
+                      " (файлов: " + extracted + ")");
+            return extracted;
+        }
+
+        /// <summary>Переимпорт FBX в папке — чтобы Unity подхватил новые текстуры.</summary>
+        private static void ReimportModels(string folder)
+        {
+            string[] guids = AssetDatabase.FindAssets("t:Model", new[] { folder });
+
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+
+                if (path.ToLowerInvariant().EndsWith(".fbx"))
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
         }
 
         private static void Cleanup()
@@ -392,6 +415,11 @@ namespace Atagi.Game.EditorTools
                              (_restored > 0 ? "\nВосстановлено из кэша: " + _restored : string.Empty) +
                              (_failed > 0 ? "\nНе удалось: " + _failed + " (см. Console)" : string.Empty) +
                              "\n\nДальше: Atagi → 2. Собрать персонажа → Atagi → 3. Собрать сцену → Play.";
+
+            int linked = AtagiKitTextures.RelinkAll();
+
+            if (linked > 0)
+                message += "\nТекстур привязано к моделям: " + linked;
 
             Debug.Log("<b>[Atagi]</b> " + message.Replace("\n", " "));
             EditorUtility.DisplayDialog("Atagi · Загрузка", message, "Ок");

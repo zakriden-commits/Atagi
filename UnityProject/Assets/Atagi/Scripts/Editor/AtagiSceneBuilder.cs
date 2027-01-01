@@ -151,6 +151,8 @@ namespace Atagi.Game.EditorTools
             // Вокзал собирается из МОДУЛЬНЫХ ассетов (FBX/префабы) в
             // Assets/Atagi/Resources/Atagi/Station — см. docs/ASSET_IMPORT_PLAYBOOK.md.
             // Никаких зданий из кубов: если кита нет, останется только перрон-площадка.
+            AtagiKitTextures.RelinkAll();
+
             var kit = root.gameObject.AddComponent<StationKit>();
             SetPrivateField(kit, "buildOnAwake", false);
             kit.Build();
