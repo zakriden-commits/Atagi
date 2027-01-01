@@ -121,6 +121,34 @@
 
 ---
 
+## 3.1 Built-in конвейер устарел: что это значит и как перейти на URP
+
+Unity Hub показывает у проекта предупреждение **«Встроенный конвейер рендеринга устарел»**. Это не ошибка:
+начиная с **Unity 6.5** Built-in объявлен устаревшим, но **поддерживается до Unity 6.7 включительно** — то есть в
+вашей `6000.7.1f1` он работает полностью. Предупреждение можно просто закрыть и спокойно играть.
+
+Переходить на URP стоит тогда, когда понадобится пост-обработка (Bloom, виньетка, цветокор) и нормальные тени —
+и обязательно до перехода на Unity 7. Код проекта уже готов к обоим вариантам: шейдеры выбираются по
+`GraphicsSettings.currentRenderPipeline`, цвет пишется в `_BaseColor`/`_Color` по наличию свойства.
+
+**Миграция за 7 шагов (15 минут):**
+
+1. `Window → Package Manager → Unity Registry → Universal RP → Install` — Unity сама подберёт версию под 6000.7
+   (в `manifest.json` ничего вписывать руками не нужно, поэтому версия не «сломается»).
+2. `Assets → Create → Rendering → URP Asset (with Universal Renderer)` → положить в `Assets/Atagi/Resources/Rendering/`.
+3. `Edit → Project Settings → Graphics` → **Default Render Pipeline** = созданный `*_RenderPipelineAsset`.
+4. `Project Settings → Quality` → для каждого уровня качества в поле **Render Pipeline Asset** поставить тот же ассет.
+5. `Project Settings → Player → Rendering → Color Space` = **Linear** (URP требует Linear).
+6. Меню **`Atagi → 1. Создать сцену Bootstrap`** заново — генератор пересоздаст материалы уже на
+   `Universal Render Pipeline/Lit` (и снег на `Universal Render Pipeline/Particles/Unlit`).
+7. В URP Asset включить **Shadows** (Distance 50, Cascades 2) и **Opaque Texture** — миникарте она не нужна, но
+   прозрачности в UI рисуются корректнее.
+
+Если после миграции миникарта станет пустой — значит шейдер `Atagi/UI/MinimapMask` не попал в `SRPDefaultUnlit`;
+лечится добавлением `Tags { "LightMode" = "SRPDefaultUnlit" }` в Pass, напишите — поправлю.
+
+---
+
 ## 4. Как подключать плагины правильно
 
 1. **Всё из GitHub — в `Assets/ThirdParty/<PluginName>/`** со своим `asmdef` (если его нет) и файлом `LICENSE`.
