@@ -179,7 +179,7 @@ namespace Atagi.Game.EditorTools
 
         private static int ReadActiveInputHandler()
         {
-            string[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
             if (assets == null || assets.Length == 0)
                 return 2;
 

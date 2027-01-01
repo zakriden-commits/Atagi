@@ -502,7 +502,6 @@ namespace Atagi.Game.EditorTools
             if (emission.HasValue)
             {
                 material.EnableKeyword("_EMISSION");
-                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
 
                 if (material.HasProperty("_EmissionColor"))
                     material.SetColor("_EmissionColor", emission.Value);
@@ -572,7 +571,7 @@ namespace Atagi.Game.EditorTools
 
         private static void EnsureLayer(string layerName)
         {
-            string[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
             if (assets == null || assets.Length == 0)
                 return;
 

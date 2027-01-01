@@ -72,16 +72,16 @@ namespace Atagi.Game.Boot
         private void ResolveSceneReferences()
         {
             if (playerSpawner == null)
-                playerSpawner = FindFirstObjectByType<PlayerSpawner>();
+                playerSpawner = FindAnyObjectByType<PlayerSpawner>();
 
             if (cameraRig == null)
-                cameraRig = FindFirstObjectByType<PlayerCameraRig>();
+                cameraRig = FindAnyObjectByType<PlayerCameraRig>();
 
             if (hud == null)
-                hud = FindFirstObjectByType<AtagiHud>();
+                hud = FindAnyObjectByType<AtagiHud>();
 
             if (spawnPoint == null)
-                spawnPoint = FindFirstObjectByType<SpawnPointMarker>();
+                spawnPoint = FindAnyObjectByType<SpawnPointMarker>();
 
             if (hud == null)
             {

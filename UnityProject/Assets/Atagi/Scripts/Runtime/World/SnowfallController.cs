@@ -40,7 +40,7 @@ namespace Atagi.Game.World
 
         private static Transform ResolvePlayer()
         {
-            var motor = Object.FindFirstObjectByType<Atagi.Game.Character.PlayerMotor>();
+            var motor = Object.FindAnyObjectByType<Atagi.Game.Character.PlayerMotor>();
             if (motor != null)
                 return motor.transform;
 

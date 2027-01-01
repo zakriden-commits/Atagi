@@ -21,6 +21,12 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
+#if UNITY_5_3_OR_NEWER
+// UAL0010/UAL0013 — информационные проверки нового анализатора Unity 6.7 (статическое состояние).
+// На игру не влияют; вне Unity (например, в лаунчере) этот блок не компилируется.
+#pragma warning disable UAL0010, UAL0013
+#endif
+
 namespace Atagi.Shared
 {
     /// <summary>Код результата проверки ника.</summary>

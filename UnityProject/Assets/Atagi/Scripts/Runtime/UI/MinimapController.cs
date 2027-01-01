@@ -2,6 +2,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+#if UNITY_5_3_OR_NEWER
+// UAL0010/UAL0013 — информационные проверки нового анализатора Unity 6.7 (статическое состояние).
+// На игру не влияют; вне Unity (например, в лаунчере) этот блок не компилируется.
+#pragma warning disable UAL0010, UAL0013
+#endif
+
 namespace Atagi.Game.UI
 {
     /// <summary>
@@ -173,7 +179,6 @@ namespace Atagi.Game.UI
             minimapCamera.farClipPlane = height * 2f + 60f;
             minimapCamera.allowHDR = false;
             minimapCamera.allowMSAA = false;
-            minimapCamera.useOcclusionCulling = false;
             minimapCamera.depth = -20;
 
             int mask = cullingMask.value;
@@ -230,7 +235,7 @@ namespace Atagi.Game.UI
                 if (_searchTimer <= 0f)
                 {
                     _searchTimer = targetSearchInterval;
-                    var motor = FindFirstObjectByType<Atagi.Game.Character.PlayerMotor>();
+                    var motor = FindAnyObjectByType<Atagi.Game.Character.PlayerMotor>();
                     if (motor != null)
                         target = motor.transform;
                 }
