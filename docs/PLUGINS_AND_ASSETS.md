@@ -12,11 +12,19 @@
 |---|---|---|
 | `com.unity.inputsystem` | 1.11.2 | новый ввод; код умеет и legacy Input Manager |
 | `com.unity.ugui` | 2.0.0 | HUD, авторизация, миникарта (в Unity 6 включает TextMeshPro) |
-| `com.unity.render-pipelines.universal` | 17.0.3 | URP: дешёвые тени, VFX Graph, стилизация. Проект по умолчанию на Built-in — код сам выбирает шейдеры |
-| `com.unity.cinemachine` | 3.1.2 | альтернатива собственной камере (CinemachineCamera, Third Person Follow) |
 | `com.unity.test-framework` | 1.4.5 | EditMode-тесты ника/пароля |
-| `com.unity.timeline` | 1.8.7 | кат-сцены появления на вокзале |
-| `com.unity.ide.rider` / `visualstudio` | 3.0.31 / 2.0.22 | IDE |
+| `com.unity.modules.*` | 1.0.0 | базовые движковые модули (физика, аудио, частицы, UI, JSON и т.д.) |
+
+Специально **не** включены, чтобы проект открывался на любой Unity 6 без ошибок резолвинга:
+
+| Пакет | Когда добавлять |
+|---|---|
+| `com.unity.render-pipelines.universal` | когда захотите URP: `Window → Package Manager → Unity Registry → Universal RP → Install`, затем `Assets → Create → Rendering → URP Asset` и назначить в `Project Settings → Graphics` |
+| `com.unity.cinemachine` | если замените собственную камеру на Cinemachine 3 |
+| `com.unity.timeline` | для кат-сцен появления на вокзале |
+| `com.unity.animation.rigging` | IK рук/взгляда для NPC |
+
+Базовая версия проекта работает на **Built-in** пайплайне — код сам выбирает шейдеры (`Standard` / `URP Lit`), поэтому «розовых» материалов не будет ни в одном режиме.
 
 Проверить/обновить: `Window → Package Manager`. Если у вашей сборки другая версия пакета — Unity предложит обновление, манифест править вручную не обязательно.
 
