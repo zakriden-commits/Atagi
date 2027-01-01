@@ -20,8 +20,8 @@ namespace Atagi.Game.Character
         [SerializeField] private Animator animator;
 
         [Header("Скорости, м/с")]
-        [SerializeField] private float walkSpeed = 2.4f;
-        [SerializeField] private float runSpeed = 5.6f;
+        [SerializeField] private float walkSpeed = 2.0f;
+        [SerializeField] private float runSpeed = 4.6f;
         [SerializeField] private float slowWalkSpeed = 1.1f;
         [SerializeField] private float acceleration = 22f;
         [SerializeField] private float deceleration = 26f;
@@ -106,6 +106,10 @@ namespace Atagi.Game.Character
             float dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
+
+            // Модель может появиться позже (PlayerView подставляет FBX уже после Awake).
+            if (!_animatorReady)
+                TryResolveAnimator();
 
             bool grounded = IsGrounded;
 
@@ -209,6 +213,22 @@ namespace Atagi.Game.Character
             _wasGrounded = IsGrounded;
 
             UpdateAnimator();
+        }
+
+        /// <summary>
+        /// Повторная попытка найти Animator: модель «Рыжика» подставляется из PlayerView
+        /// уже после Awake, поэтому ищем до первого успеха.
+        /// </summary>
+        private void TryResolveAnimator()
+        {
+            if (animator == null)
+                animator = GetComponentInChildren<Animator>();
+
+            if (animator == null || animator.runtimeAnimatorController == null)
+                return;
+
+            animator.applyRootMotion = false;
+            _animatorReady = true;
         }
 
         private void UpdateAnimator()

@@ -53,8 +53,15 @@ namespace Atagi.Game.EditorTools
             CreateWeather();
             CreateBootstrap(playerPrefab, cameraRig, hud, spawnPoint);
 
-            // Снежинки-метки на миникарте: станция и точка спавна.
-            CreateBlip("Blip_Station", stationRoot.position + Vector3.up * 1f, new Color(0.95f, 0.85f, 0.6f, 1f), 18f);
+            // Метки на миникарте: ориентиры вокзала + точка спавна.
+            var stationKit = stationRoot.GetComponent<StationKit>();
+            if (stationKit != null)
+            {
+                var landmarks = stationKit.GetLandmarks();
+                for (int i = 0; i < landmarks.Length; i++)
+                    CreateBlip("Blip_" + landmarks[i].Name, landmarks[i].Position, landmarks[i].Color, landmarks[i].Radius);
+            }
+
             CreateBlip("Blip_Spawn", spawnPoint.transform.position + Vector3.up * 0.5f, new Color(0.28f, 0.88f, 0.54f, 1f), 14f);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath) ?? "Assets");
@@ -124,120 +131,14 @@ namespace Atagi.Game.EditorTools
             var root = new GameObject("Station_Ambulatornaya").transform;
             root.position = origin;
 
-            Material wood = CreateMaterial("M_Station_Wood", new Color(0.42f, 0.3f, 0.22f), 0.12f);
-            Material woodLight = CreateMaterial("M_Station_WoodLight", new Color(0.58f, 0.44f, 0.31f), 0.1f);
-            Material stone = CreateMaterial("M_Station_Stone", new Color(0.55f, 0.56f, 0.58f), 0.1f);
-            Material lampGlow = CreateMaterial("M_Lamp_Glow", new Color(1f, 0.86f, 0.55f), 0.5f, new Color(1f, 0.72f, 0.35f) * 3f);
-            Material windowGlow = CreateMaterial("M_Window_Glow", new Color(0.98f, 0.82f, 0.5f), 0.6f, new Color(1f, 0.68f, 0.3f) * 2.2f);
+            // Вокзал собирается из МОДУЛЬНЫХ ассетов (FBX/префабы) в
+            // Assets/Atagi/Resources/Atagi/Station — см. docs/ASSET_IMPORT_PLAYBOOK.md.
+            // Никаких зданий из кубов: если кита нет, останется только перрон-площадка.
+            var kit = root.gameObject.AddComponent<StationKit>();
+            SetPrivateField(kit, "buildOnAwake", false);
+            kit.Build();
 
-            // Перрон (деревянный настил).
-            GameObject platform = CreateBox("Platform", root, new Vector3(0f, 0.18f, 0f),
-                new Vector3(26f, 0.36f, 13f), wood, FootstepSurface.Wood);
-
-            // Каменный край перрона.
-            CreateBox("Platform_Edge", root, new Vector3(0f, 0.1f, -6.7f),
-                new Vector3(26f, 0.5f, 0.6f), stone, FootstepSurface.Stone);
-
-            // Навес и опоры.
-            CreateBox("Canopy", root, new Vector3(0f, 4.6f, 0f), new Vector3(27f, 0.35f, 14f), woodLight, FootstepSurface.Wood);
-            for (int i = -1; i <= 1; i++)
-            {
-                for (int j = -1; j <= 1; j += 2)
-                {
-                    CreateCylinder("Pillar_" + i + "_" + j, root,
-                        new Vector3(i * 11f, 2.3f, j * 5.8f), new Vector3(0.32f, 2.3f, 0.32f), stone);
-                }
-            }
-
-            // Здание вокзала.
-            Transform building = new GameObject("Station_Building").transform;
-            building.SetParent(root, false);
-            building.localPosition = new Vector3(-15f, 0f, 10f);
-            CreateBox("Walls", building, new Vector3(0f, 2.2f, 0f), new Vector3(11f, 4.4f, 8f), stone, FootstepSurface.Stone);
-            CreateBox("Roof", building, new Vector3(0f, 4.7f, 0f), new Vector3(12f, 0.5f, 9f), wood, FootstepSurface.Wood);
-            CreateBox("Door", building, new Vector3(0f, 1.3f, -4.05f), new Vector3(2.2f, 2.6f, 0.12f), woodLight, FootstepSurface.Wood);
-
-            for (int i = -1; i <= 1; i++)
-            {
-                CreateBox("Window_" + i, building, new Vector3(i * 3.2f, 2.4f, -4.06f),
-                    new Vector3(1.8f, 1.4f, 0.1f), windowGlow, FootstepSurface.Stone);
-            }
-
-            // Вывеска «АМБУЛАТОРНАЯ».
-            CreateTextMesh("Sign", root, new Vector3(0f, 5.6f, -6.2f), Quaternion.Euler(0f, 180f, 0f),
-                "АМБУЛАТОРНАЯ", 90, 0.13f, new Color(0.97f, 0.94f, 0.86f));
-
-            CreateTextMesh("Sign_Back", root, new Vector3(0f, 5.6f, 6.2f), Quaternion.identity,
-                "АМБУЛАТОРНАЯ", 90, 0.13f, new Color(0.97f, 0.94f, 0.86f));
-
-            // Лавочки.
-            for (int i = -1; i <= 1; i++)
-            {
-                CreateBox("Bench_Seat_" + i, root, new Vector3(i * 6f, 0.62f, 4.6f),
-                    new Vector3(3f, 0.16f, 0.7f), woodLight, FootstepSurface.Wood);
-                CreateBox("Bench_Back_" + i, root, new Vector3(i * 6f, 0.95f, 4.9f),
-                    new Vector3(3f, 0.6f, 0.12f), woodLight, FootstepSurface.Wood);
-            }
-
-            // Фонари.
-            for (int i = -1; i <= 1; i += 2)
-            {
-                Transform lamp = new GameObject("Lamp_" + i).transform;
-                lamp.SetParent(root, false);
-                lamp.localPosition = new Vector3(i * 9f, 0f, -5.4f);
-
-                CreateCylinder("LampPost", lamp, new Vector3(0f, 2.4f, 0f), new Vector3(0.14f, 2.4f, 0.14f), wood);
-                CreateBox("LampHead", lamp, new Vector3(0f, 4.95f, 0f), new Vector3(0.5f, 0.5f, 0.5f), lampGlow, FootstepSurface.Stone);
-
-                var lightObject = new GameObject("PointLight");
-                lightObject.transform.SetParent(lamp, false);
-                lightObject.transform.localPosition = new Vector3(0f, 4.8f, 0f);
-
-                var point = lightObject.AddComponent<Light>();
-                point.type = LightType.Point;
-                point.range = 16f;
-                point.intensity = 2.4f;
-                point.color = new Color(1f, 0.82f, 0.55f);
-                point.shadows = LightShadows.None;
-            }
-
-            // Ограждение перрона (с проходом по центру).
-            for (int i = -3; i <= 3; i++)
-            {
-                if (i == 0)
-                    continue;
-
-                CreateBox("Fence_" + i, root, new Vector3(i * 3.6f, 0.65f, -8.4f),
-                    new Vector3(3.2f, 1.1f, 0.14f), wood, FootstepSurface.Wood);
-            }
-
-            // Сугробы.
-            Material snowMat = CreateMaterial("M_Snow_Drift", new Color(0.92f, 0.95f, 1f), 0.1f);
-            var driftPositions = new[]
-            {
-                new Vector3(-9f, 0.1f, -9.5f), new Vector3(6.5f, 0.1f, -9.8f),
-                new Vector3(12f, 0.1f, 2.5f), new Vector3(-13f, 0.1f, -2f)
-            };
-
-            for (int i = 0; i < driftPositions.Length; i++)
-            {
-                GameObject drift = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                drift.name = "SnowDrift_" + i;
-                drift.transform.SetParent(root, false);
-                drift.transform.localPosition = driftPositions[i];
-                drift.transform.localScale = new Vector3(4.5f, 0.9f, 3.2f);
-                drift.GetComponent<MeshRenderer>().sharedMaterial = snowMat;
-
-                Collider collider = drift.GetComponent<Collider>();
-                if (collider != null)
-                    Object.DestroyImmediate(collider);
-            }
-
-            // Перрон должен быть проходимым: коллайдер пола один (платформа).
-            Collider platformCollider = platform.GetComponent<Collider>();
-            if (platformCollider != null)
-                platformCollider.isTrigger = false;
-
+            Debug.Log("[Atagi] Вокзал: " + kit.Describe());
             return root;
         }
 
@@ -254,15 +155,9 @@ namespace Atagi.Game.EditorTools
         }
 
         // --- Персонаж ---------------------------------------------------------
+        // --- Персонаж ---------------------------------------------------------
         private static GameObject BuildPlayerPrefab()
         {
-            Material skin = CreateMaterial("M_Ryzhik_Skin", new Color(0.86f, 0.68f, 0.52f), 0.2f);
-            Material hair = CreateMaterial("M_Ryzhik_Hair", new Color(0.78f, 0.36f, 0.12f), 0.35f);
-            Material jacket = CreateMaterial("M_Ryzhik_Jacket", new Color(0.66f, 0.51f, 0.34f), 0.15f);
-            Material pants = CreateMaterial("M_Ryzhik_Pants", new Color(0.27f, 0.22f, 0.17f), 0.1f);
-            Material boots = CreateMaterial("M_Ryzhik_Boots", new Color(0.16f, 0.13f, 0.11f), 0.08f);
-            Material hat = CreateMaterial("M_Ryzhik_Hat", new Color(0.35f, 0.42f, 0.52f), 0.15f);
-
             var root = new GameObject("Player_Ryzhik");
             root.tag = "Player";
             int playerLayer = LayerMask.NameToLayer(PlayerLayerName);
@@ -281,33 +176,16 @@ namespace Atagi.Game.EditorTools
             PlayerInputReader input = root.AddComponent<PlayerInputReader>();
             PlayerMotor motor = root.AddComponent<PlayerMotor>();
 
-            var visual = new GameObject("Visual").transform;
-            visual.SetParent(root.transform, false);
-            if (playerLayer >= 0)
-                visual.gameObject.layer = playerLayer;
-
-            // Простая «болванка» под скин «Рыжик» — заменяется на Humanoid-модель
-            // (Mixamo / Meshy) без изменения кода: скрипты ищут Animator в детях.
-            CreatePart("Hips", visual, new Vector3(0f, 0.92f, 0f), new Vector3(0.42f, 0.34f, 0.28f), pants);
-            CreatePart("Torso", visual, new Vector3(0f, 1.28f, 0f), new Vector3(0.52f, 0.52f, 0.32f), jacket);
-            CreatePart("Leg_L", visual, new Vector3(-0.13f, 0.45f, 0f), new Vector3(0.19f, 0.85f, 0.21f), pants);
-            CreatePart("Leg_R", visual, new Vector3(0.13f, 0.45f, 0f), new Vector3(0.19f, 0.85f, 0.21f), pants);
-            CreatePart("Boot_L", visual, new Vector3(-0.13f, 0.07f, 0.03f), new Vector3(0.21f, 0.16f, 0.29f), boots);
-            CreatePart("Boot_R", visual, new Vector3(0.13f, 0.07f, 0.03f), new Vector3(0.21f, 0.16f, 0.29f), boots);
-            CreatePart("Arm_L", visual, new Vector3(-0.34f, 1.3f, 0f), new Vector3(0.16f, 0.62f, 0.18f), jacket);
-            CreatePart("Arm_R", visual, new Vector3(0.34f, 1.3f, 0f), new Vector3(0.16f, 0.62f, 0.18f), jacket);
-
-            CreatePart("Head", visual, new Vector3(0f, 1.72f, 0f), new Vector3(0.27f, 0.31f, 0.27f), skin, PrimitiveType.Sphere);
-            CreatePart("Hair", visual, new Vector3(0f, 1.84f, -0.01f), new Vector3(0.3f, 0.18f, 0.3f), hair, PrimitiveType.Sphere);
-            CreatePart("Hat", visual, new Vector3(0f, 1.96f, 0f), new Vector3(0.31f, 0.15f, 0.31f), hat, PrimitiveType.Sphere);
+            // Визуал целиком отдан PlayerView: он подставит Humanoid-модель из
+            // Resources/Atagi/Characters/Ryzhik (FBX из Mixamo/CC0) вместе с Animator,
+            // а пока модели нет — покажет нейтральную капсулу-заглушку.
+            // Кубического «тела из примитивов» в проекте больше нет.
+            var view = root.AddComponent<PlayerView>();
+            SetPrivateField(view, "modelResource", PlayerView.DefaultModelResource);
 
             var feet = new GameObject("FeetAnchor").transform;
             feet.SetParent(root.transform, false);
             feet.localPosition = new Vector3(0f, 0.06f, 0f);
-
-            // Будущий Humanoid-риг: Animator без контроллера (скрипты это переживают).
-            Animator animator = root.AddComponent<Animator>();
-            animator.applyRootMotion = false;
 
             var footsteps = root.AddComponent<FootstepPlayer>();
             SetPrivateField(footsteps, "motor", motor);

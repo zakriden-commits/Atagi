@@ -32,6 +32,7 @@ namespace Atagi.Game.UI
         private static Sprite _white;
         private static readonly Dictionary<int, Sprite> RoundedCache = new Dictionary<int, Sprite>();
         private static Sprite _circle;
+        private static Sprite _ring;
         private static Sprite _arrow;
 
         public static Font DefaultFont
@@ -374,6 +375,46 @@ namespace Atagi.Game.UI
             _circle = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
             _circle.name = "Atagi_Circle";
             return _circle;
+        }
+
+        /// <summary>Кольцо (тонкая окружность) — рамка миникарты.</summary>
+        public static Sprite RingSprite(int size = 128, float thickness = 0.06f)
+        {
+            if (_ring != null)
+                return _ring;
+
+            size = Mathf.Max(16, size);
+            var pixels = new Color32[size * size];
+            float center = size * 0.5f;
+            float outer = center - 1f;
+            float inner = outer * (1f - Mathf.Clamp(thickness, 0.01f, 0.5f));
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - center;
+                    float dy = y + 0.5f - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    // альфа = 1 между inner и outer, мягкий край 1 пиксель
+                    float alpha = Mathf.Clamp01(Mathf.Min(outer - dist + 0.5f, dist - inner + 0.5f));
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "Atagi_Ring"
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply();
+
+            _ring = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _ring.name = "Atagi_Ring";
+            return _ring;
         }
 
         /// <summary>Стрелка игрока (смотрит вверх) для центра миникарты.</summary>

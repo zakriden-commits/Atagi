@@ -1,27 +1,38 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Atagi.Game.Character
 {
     /// <summary>
-    /// Личность персонажа: ник («Имя_Фамилия») и текущий скин («Рыжик»).
-    /// Рисует 3D-нейм-плейт над головой (world-space Canvas), как в KRP-клиентах.
+    /// Личность персонажа: ник («Имя_Фамилия») и скин («Рыжик»), плюс 3D-нейм-плейт над головой.
+    ///
+    /// Нейм-плейт сделан на 3D-мешах (одна-две draw-полосы на игрока, без Canvas на каждого),
+    /// всегда развёрнут к камере и автоматически выключается на дистанции — это дешевле и
+    /// читаемее world-space Canvas на большом онлайне.
+    ///
+    /// Если в проекте есть TMP Essentials, можно включить TMP-вариант:
+    /// меню <b>Atagi → 4. Включить TMP-нейм-плейты</b> (добавляет символ ATAGI_TMP).
     /// </summary>
     public sealed class PlayerIdentity : MonoBehaviour
     {
         [SerializeField] private string nickname = "Дени_Закри";
         [SerializeField] private string skinTitle = "Рыжик";
-        [SerializeField] private Vector3 nameplateOffset = new Vector3(0f, 2.18f, 0f);
-        [SerializeField] private float nameplateScale = 0.0038f;
+        [SerializeField] private Vector3 nameplateOffset = new Vector3(0f, 2.1f, 0f);
+        [SerializeField] private float characterSize = 0.052f;
+        [SerializeField] private float visibleDistance = 45f;
 
-        private Canvas _canvas;
-        private RectTransform _canvasRect;
-        private Text _nicknameText;
-        private Text _skinText;
+        private TextMesh _nicknameMesh;
+        private TextMesh _nicknameShadow;
+        private TextMesh _skinMesh;
+        private Transform _plate;
         private Camera _camera;
 
-        public string Nickname => nickname;
-        public string SkinTitle => skinTitle;
+#if ATAGI_TMP
+        private TMPro.TextMeshPro _tmpNickname;
+        private TMPro.TextMeshPro _tmpSkin;
+#endif
+
+        public string Nickname { get { return nickname; } }
+        public string SkinTitle { get { return skinTitle; } }
 
         private void Awake()
         {
@@ -33,11 +44,7 @@ namespace Atagi.Game.Character
             if (!string.IsNullOrEmpty(value))
                 nickname = value;
 
-            if (_nicknameText != null)
-                _nicknameText.text = nickname;
-
-            if (_skinText != null)
-                _skinText.text = skinTitle;
+            ApplyText();
         }
 
         public void SetSkin(string newSkinId, string humanReadableTitle)
@@ -45,88 +52,150 @@ namespace Atagi.Game.Character
             if (!string.IsNullOrEmpty(humanReadableTitle))
                 skinTitle = humanReadableTitle;
 
-            if (_skinText != null)
-                _skinText.text = skinTitle;
+            ApplyText();
+        }
+
+        private void ApplyText()
+        {
+            if (_nicknameMesh != null)
+                _nicknameMesh.text = nickname;
+
+            if (_nicknameShadow != null)
+                _nicknameShadow.text = nickname;
+
+            if (_skinMesh != null)
+                _skinMesh.text = skinTitle;
+
+#if ATAGI_TMP
+            if (_tmpNickname != null)
+                _tmpNickname.text = nickname;
+
+            if (_tmpSkin != null)
+                _tmpSkin.text = skinTitle;
+#endif
         }
 
         private void BuildNameplate()
         {
-            var canvasGo = new GameObject("Nameplate", typeof(RectTransform), typeof(Canvas));
-            canvasGo.transform.SetParent(transform, false);
-            canvasGo.transform.localScale = Vector3.one * nameplateScale;
+            var plateGo = new GameObject("Nameplate");
+            plateGo.transform.SetParent(transform, false);
+            plateGo.transform.localPosition = nameplateOffset;
+            _plate = plateGo.transform;
 
-            _canvas = canvasGo.GetComponent<Canvas>();
-            _canvas.renderMode = RenderMode.WorldSpace;
-            _canvas.sortingOrder = 10;
+#if ATAGI_TMP
+            if (TMPro.TMP_Settings.defaultFontAsset != null)
+            {
+                BuildTmpPlate(plateGo.transform);
+                return;
+            }
+#endif
 
-            _canvasRect = (RectTransform)canvasGo.transform;
-            _canvasRect.sizeDelta = new Vector2(260f, 80f);
-            _canvasRect.localPosition = Vector3.zero;
-
-            // Тёмная плашка для читаемости на снегу.
-            var plateGo = new GameObject("Plate", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            plateGo.transform.SetParent(_canvasRect, false);
-            var plate = plateGo.GetComponent<Image>();
-            plate.sprite = UI.UiKit.RoundedSprite(12);
-            plate.type = Image.Type.Sliced;
-            plate.color = new Color(0.03f, 0.07f, 0.11f, 0.55f);
-            plate.raycastTarget = false;
-
-            var plateRect = plate.rectTransform;
-            plateRect.anchorMin = new Vector2(0.5f, 0f);
-            plateRect.anchorMax = new Vector2(0.5f, 0f);
-            plateRect.pivot = new Vector2(0.5f, 0f);
-            plateRect.anchoredPosition = new Vector2(0f, 4f);
-            plateRect.sizeDelta = new Vector2(230f, 62f);
-
-            _nicknameText = CreateLabel("Nickname", plateRect, new Vector2(0f, 14f), 30, Color.white, FontStyle.Bold);
-            _skinText = CreateLabel("Skin", plateRect, new Vector2(0f, -18f), 20, UI.UiKit.Gold, FontStyle.Normal);
-
-            _nicknameText.text = nickname;
-            _skinText.text = skinTitle;
+            BuildMeshPlate(plateGo.transform);
         }
 
-        private static Text CreateLabel(string name, RectTransform parent, Vector2 position, int fontSize, Color color, FontStyle style)
+        // --- Вариант без TMP: TextMesh (работает всегда) ----------------------
+        private void BuildMeshPlate(Transform parent)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
-            go.transform.SetParent(parent, false);
+            _nicknameShadow = CreateTextMesh("NickShadow", parent, new Vector3(0.012f, -0.012f, 0.012f),
+                new Color(0f, 0f, 0f, 0.85f), characterSize);
 
-            var text = go.GetComponent<Text>();
-            text.font = UI.UiKit.DefaultFont;
-            text.fontSize = fontSize;
-            text.fontStyle = style;
-            text.color = color;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.raycastTarget = false;
+            _nicknameMesh = CreateTextMesh("Nick", parent, new Vector3(0f, 0f, 0f),
+                new Color(0.98f, 0.99f, 1f, 1f), characterSize);
 
-            var shadow = go.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
-            shadow.effectDistance = new Vector2(1.5f, -1.5f);
+            _skinMesh = CreateTextMesh("Skin", parent, new Vector3(0f, -characterSize * 32f, 0f),
+                new Color(0.95f, 0.84f, 0.56f, 0.95f), characterSize * 0.68f);
 
-            var rect = text.rectTransform;
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(240f, 34f);
-
-            return text;
+            ApplyText();
         }
+
+        private TextMesh CreateTextMesh(string name, Transform parent, Vector3 localPosition, Color color, float size)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+
+            var mesh = go.AddComponent<TextMesh>();
+            mesh.font = UI.UiKit.DefaultFont;
+            mesh.fontSize = 72;
+            mesh.characterSize = size;
+            mesh.anchor = TextAnchor.MiddleCenter;
+            mesh.alignment = TextAlignment.Center;
+            mesh.color = color;
+            mesh.richText = false;
+            mesh.text = string.Empty;
+
+            var renderer = go.GetComponent<MeshRenderer>();
+
+            if (renderer != null)
+            {
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.sharedMaterial = mesh.font != null ? mesh.font.material : renderer.sharedMaterial;
+            }
+
+            return mesh;
+        }
+
+#if ATAGI_TMP
+        // --- Вариант TMP: один SDF-меш на текст, чёткий на любой дистанции ---
+        private void BuildTmpPlate(Transform parent)
+        {
+            _tmpNickname = CreateTmpText("Nick", parent, new Vector3(0f, 0f, 0f), 3.2f,
+                new Color(0.98f, 0.99f, 1f, 1f));
+
+            _tmpSkin = CreateTmpText("Skin", parent, new Vector3(0f, -0.19f, 0f), 2.1f,
+                new Color(0.95f, 0.84f, 0.56f, 0.95f));
+
+            ApplyText();
+        }
+
+        private TMPro.TextMeshPro CreateTmpText(string name, Transform parent, Vector3 localPosition, float size, Color color)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+
+            var tmp = go.AddComponent<TMPro.TextMeshPro>();
+            tmp.font = TMPro.TMP_Settings.defaultFontAsset;
+            tmp.fontSize = size;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = color;
+            tmp.enableWordWrapping = false;
+            tmp.raycastTarget = false;
+            tmp.text = string.Empty;
+
+            var renderer = go.GetComponent<MeshRenderer>();
+
+            if (renderer != null)
+            {
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+
+            return tmp;
+        }
+#endif
 
         private void LateUpdate()
         {
-            if (_canvasRect == null)
+            if (_plate == null)
                 return;
-
-            _canvasRect.position = transform.position + nameplateOffset;
 
             if (_camera == null)
                 _camera = Camera.main;
 
-            if (_camera != null)
-                _canvasRect.rotation = _camera.transform.rotation;
+            if (_camera == null)
+                return;
+
+            // Билборд: нейм-плейт повторяет поворот камеры — текст всегда читается.
+            _plate.rotation = _camera.transform.rotation;
+
+            bool visible = Vector3.Distance(_camera.transform.position, _plate.position) <= visibleDistance;
+
+            if (!visible && _plate.gameObject.activeSelf)
+                _plate.gameObject.SetActive(false);
+            else if (visible && !_plate.gameObject.activeSelf)
+                _plate.gameObject.SetActive(true);
         }
     }
 }

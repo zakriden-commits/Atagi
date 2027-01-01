@@ -4,23 +4,28 @@ using UnityEngine.UI;
 namespace Atagi.Game.UI
 {
     /// <summary>
-    /// Игровой HUD: рисованная миникарта слева-внизу, плашка локации/сервера,
-    /// ник + скин справа-сверху, подсказки управления и всплывающие сообщения.
-    /// Собирается кодом из UiKit — не зависит от префабов.
+    /// Минималистичный HUD в духе GTA/CRMP: круглая миникарта слева-внизу с подписью локации,
+    /// компактный чип «ник + сервер» справа-сверху, тонкая подсказка и короткие тосты.
+    /// Никаких широких плашек, перекрывающих обзор. Собирается кодом из UiKit.
     /// </summary>
     public sealed class AtagiHud : MonoBehaviour
     {
         [SerializeField] private string locationName = "Амбулаторная";
         [SerializeField] private string serverName = "Chechnya";
+
+        [Header("Миникарта")]
+        [SerializeField] private float mapSize = 208f;
+        [SerializeField] private float mapMargin = 26f;
+
         [SerializeField] private bool buildOnAwake = true;
 
         private Canvas _canvas;
-        private Text _locationLabel;
-        private Text _serverLabel;
-        private Text _nicknameLabel;
-        private Text _skinLabel;
+        private Text _nicknameText;
+        private Text _serverText;
+        private Text _locationText;
+        private Text _zoomText;
+        private Text _toastText;
         private CanvasGroup _toastGroup;
-        private Text _toastLabel;
         private float _toastTimer;
         private bool _built;
 
@@ -44,141 +49,116 @@ namespace Atagi.Game.UI
             _canvas = UiKit.CreateCanvas("HudCanvas", 10);
             _canvas.transform.SetParent(transform, false);
 
-            BuildLocationPanel();
-            BuildPlayerPanel();
             BuildMinimap();
+            BuildPlayerChip();
             BuildHint();
             BuildToast();
         }
 
-        // --- Панели -----------------------------------------------------------
-        private void BuildLocationPanel()
-        {
-            Image panel = UiKit.CreateRoundedPanel("LocationPanel", _canvas.transform, new Color32(0x10, 0x1C, 0x28, 0xD9), 16);
-            UiKit.Place(panel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -24f), new Vector2(420f, 92f));
-
-            Image stripe = UiKit.CreateImage("Stripe", panel.rectTransform, UiKit.RoundedSprite(6), UiKit.Gold);
-            UiKit.Place(stripe.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(4f, 58f));
-
-            Text caption = UiKit.CreateText("Caption", panel.rectTransform, "СТАНЦИЯ", 15, UiKit.TextMuted, TextAnchor.UpperLeft);
-            UiKit.Place(caption.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -14f), new Vector2(360f, 20f));
-
-            _locationLabel = UiKit.CreateText("Location", panel.rectTransform, "«" + locationName + "»", 30, UiKit.TextLight, TextAnchor.UpperLeft, FontStyle.Bold);
-            UiKit.Place(_locationLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -34f), new Vector2(370f, 38f));
-
-            _serverLabel = UiKit.CreateText("Server", panel.rectTransform, serverName + " · зимний сезон", 16, UiKit.Accent, TextAnchor.UpperLeft);
-            UiKit.Place(_serverLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -70f), new Vector2(370f, 22f));
-        }
-
-        private void BuildPlayerPanel()
-        {
-            Image panel = UiKit.CreateRoundedPanel("PlayerPanel", _canvas.transform, new Color32(0x10, 0x1C, 0x28, 0xD9), 16);
-            UiKit.Place(panel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -24f), new Vector2(380f, 92f));
-
-            _nicknameLabel = UiKit.CreateText("Nickname", panel.rectTransform, "—", 28, UiKit.TextLight, TextAnchor.MiddleRight, FontStyle.Bold);
-            UiKit.Place(_nicknameLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -16f), new Vector2(340f, 36f));
-
-            _skinLabel = UiKit.CreateText("Skin", panel.rectTransform, "Скин: Рыжик", 17, UiKit.Gold, TextAnchor.MiddleRight);
-            UiKit.Place(_skinLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -54f), new Vector2(340f, 24f));
-        }
-
+        // --- Миникарта (слева-внизу, круглая) ---------------------------------
         private void BuildMinimap()
         {
             var mapObject = new GameObject("Minimap");
             mapObject.transform.SetParent(transform, false);
             Minimap = mapObject.AddComponent<MinimapController>();
 
-            RectTransform mapRoot = UiKit.CreateRect("MinimapWidget", _canvas.transform);
-            UiKit.Place(mapRoot, Vector2.zero, Vector2.zero, new Vector2(32f, 40f), new Vector2(320f, 320f));
+            float size = Mathf.Max(120f, mapSize);
 
-            RawImage viewport = UiKit.CreateRawImage("Viewport", mapRoot, Color.white);
+            RectTransform widget = UiKit.CreateRect("MinimapWidget", _canvas.transform);
+            UiKit.Place(widget, Vector2.zero, Vector2.zero, new Vector2(mapMargin, mapMargin), new Vector2(size, size));
+
+            // Тёмное кольцо-рамка: тонкая, «стеклянная», не мешает обзору.
+            Image rim = UiKit.CreateImage("Rim", widget, UiKit.RingSprite(160, 0.045f), new Color(0.03f, 0.06f, 0.09f, 0.85f));
+            UiKit.Stretch(rim.rectTransform, -2f, -2f, -2f, -2f);
+
+            // Круглая маска: карта и метки обрезаются по кругу.
+            Image maskImage = UiKit.CreateImage("Mask", widget, UiKit.CircleSprite(160), Color.white);
+            UiKit.Stretch(maskImage.rectTransform, 3f, 3f, 3f, 3f);
+
+            var mask = maskImage.gameObject.AddComponent<Mask>();
+            mask.showMaskGraphic = false;
+
+            RawImage viewport = UiKit.CreateRawImage("Viewport", maskImage.rectTransform, Color.white);
             UiKit.Stretch(viewport.rectTransform);
+            viewport.raycastTarget = false;
 
-            RectTransform blipRoot = UiKit.CreateRect("Blips", mapRoot);
+            RectTransform blipRoot = UiKit.CreateRect("Blips", maskImage.rectTransform);
             UiKit.Stretch(blipRoot);
 
-            Image arrow = UiKit.CreateImage("PlayerArrow", mapRoot, UiKit.ArrowSprite(64), new Color32(0xF2, 0xD6, 0x8E, 0xFF));
+            Image arrow = UiKit.CreateImage("PlayerArrow", maskImage.rectTransform, UiKit.ArrowSprite(64), UiKit.Gold);
+            arrow.raycastTarget = false;
             RectTransform arrowRect = arrow.rectTransform;
             arrowRect.anchorMin = new Vector2(0.5f, 0.5f);
             arrowRect.anchorMax = new Vector2(0.5f, 0.5f);
             arrowRect.pivot = new Vector2(0.5f, 0.5f);
-            arrowRect.sizeDelta = new Vector2(34f, 34f);
+            arrowRect.sizeDelta = new Vector2(size * 0.11f, size * 0.11f);
             arrowRect.anchoredPosition = Vector2.zero;
 
-            Text compass = UiKit.CreateText("Compass", mapRoot, "С", 20, UiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            // Компас: MinimapController сам двигает эту подпись по краю карты.
+            Text compass = UiKit.CreateText("Compass", widget, "С", 13, new Color(1f, 1f, 1f, 0.75f), TextAnchor.MiddleCenter);
             RectTransform compassRect = compass.rectTransform;
             compassRect.anchorMin = new Vector2(0.5f, 0.5f);
             compassRect.anchorMax = new Vector2(0.5f, 0.5f);
             compassRect.pivot = new Vector2(0.5f, 0.5f);
-            compassRect.sizeDelta = new Vector2(34f, 34f);
+            compassRect.sizeDelta = new Vector2(24f, 18f);
 
-            // Подпись локации под картой.
-            Image captionPanel = UiKit.CreateRoundedPanel("MapCaption", mapRoot, new Color32(0x0C, 0x16, 0x20, 0xC0), 12);
-            UiKit.Place(captionPanel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(260f, 34f));
+            // Масштаб карты — мелко, в правом нижнем углу круга.
+            _zoomText = UiKit.CreateText("Zoom", widget, "90 м", 11, new Color(1f, 1f, 1f, 0.45f), TextAnchor.LowerRight);
+            UiKit.Place(_zoomText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 8f), new Vector2(70f, 16f));
 
-            Text mapCaption = UiKit.CreateText("Caption", captionPanel.rectTransform, "«Амбулаторная» · вокзал", 17, UiKit.TextMuted);
-            UiKit.Stretch(mapCaption.rectTransform, 10f, 2f, 10f, 2f);
+            // Подпись локации строго под картой.
+            _locationText = UiKit.CreateText("Location", widget, "«" + locationName + "»", 12, new Color(1f, 1f, 1f, 0.55f), TextAnchor.UpperCenter);
+            UiKit.Place(_locationText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(size, 18f));
 
-            Text zoomLabel = UiKit.CreateText("Zoom", captionPanel.rectTransform, "90 м", 15, UiKit.Accent, TextAnchor.MiddleRight);
-            UiKit.Place(zoomLabel.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(80f, 22f));
+            Minimap.BindUi(viewport, blipRoot, arrowRect, compass, _zoomText, _locationText);
+            Minimap.SetLocationName("«" + locationName + "»");
+        }
 
-            mapCaption.rectTransform.offsetMax = new Vector2(-78f, mapCaption.rectTransform.offsetMax.y);
+        // --- Чип игрока (справа-сверху, компактный) ---------------------------
+        private void BuildPlayerChip()
+        {
+            Image chip = UiKit.CreateRoundedPanel("PlayerChip", _canvas.transform, new Color(0.03f, 0.06f, 0.09f, 0.42f), 14);
+            UiKit.Place(chip.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -18f), new Vector2(228f, 50f));
 
-            // Кнопки управления картой (в углу квадрата, за пределами круга).
-            Button modeButton = UiKit.CreateButton("Mode", mapRoot, "С", new Color32(0x1B, 0x2B, 0x3C, 0xF0), UiKit.Gold, 18);
-            UiKit.Place(modeButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-6f, -6f), new Vector2(38f, 38f));
-            modeButton.onClick.AddListener(() =>
-            {
-                if (Minimap != null)
-                    Minimap.ToggleNorthUp();
-            });
+            Image dot = UiKit.CreateImage("StatusDot", chip.rectTransform, UiKit.CircleSprite(32), UiKit.Good);
+            UiKit.Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(7f, 7f));
+            dot.raycastTarget = false;
 
-            Button zoomIn = UiKit.CreateButton("ZoomIn", mapRoot, "+", new Color32(0x1B, 0x2B, 0x3C, 0xF0), UiKit.TextLight, 22);
-            UiKit.Place(zoomIn.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-6f, -50f), new Vector2(38f, 38f));
-            zoomIn.onClick.AddListener(() =>
-            {
-                if (Minimap != null)
-                    Minimap.ZoomIn();
-            });
+            _nicknameText = UiKit.CreateText("Nickname", chip.rectTransform, "—", 16, new Color(0.96f, 0.97f, 0.99f, 0.95f), TextAnchor.MiddleLeft);
+            UiKit.Place(_nicknameText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(27f, 8f), new Vector2(186f, 20f));
 
-            Button zoomOut = UiKit.CreateButton("ZoomOut", mapRoot, "–", new Color32(0x1B, 0x2B, 0x3C, 0xF0), UiKit.TextLight, 22);
-            UiKit.Place(zoomOut.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-6f, -94f), new Vector2(38f, 38f));
-            zoomOut.onClick.AddListener(() =>
-            {
-                if (Minimap != null)
-                    Minimap.ZoomOut();
-            });
-
-            Minimap.BindUi(viewport, blipRoot, arrowRect, compass, zoomLabel, mapCaption);
-            Minimap.SetLocationName("«" + locationName + "» · вокзал");
+            _serverText = UiKit.CreateText("Server", chip.rectTransform, serverName, 11, new Color(0.66f, 0.76f, 0.85f, 0.85f), TextAnchor.MiddleLeft);
+            UiKit.Place(_serverText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(27f, -9f), new Vector2(186f, 16f));
         }
 
         private void BuildHint()
         {
             Text hint = UiKit.CreateText("Hint", _canvas.transform,
                 "WASD — движение   ·   Shift — бег   ·   Space — прыжок   ·   M — карта   ·   Esc — курсор",
-                17, new Color(1f, 1f, 1f, 0.55f), TextAnchor.LowerRight);
-            UiKit.Place(hint.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 24f), new Vector2(760f, 26f));
+                12, new Color(1f, 1f, 1f, 0.28f), TextAnchor.LowerRight);
+            UiKit.Place(hint.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 16f), new Vector2(720f, 18f));
         }
 
         private void BuildToast()
         {
-            Image panel = UiKit.CreateRoundedPanel("Toast", _canvas.transform, new Color32(0x10, 0x1C, 0x28, 0xE6), 14);
+            Image panel = UiKit.CreateRoundedPanel("Toast", _canvas.transform, new Color(0.03f, 0.06f, 0.09f, 0.55f), 12);
             RectTransform rect = panel.rectTransform;
-            UiKit.Place(rect, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(820f, 54f));
+            UiKit.Place(rect, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(430f, 34f));
 
             _toastGroup = panel.gameObject.AddComponent<CanvasGroup>();
             _toastGroup.alpha = 0f;
             _toastGroup.blocksRaycasts = false;
+            _toastGroup.interactable = false;
 
-            _toastLabel = UiKit.CreateText("ToastText", rect, string.Empty, 20, UiKit.TextLight);
-            UiKit.Stretch(_toastLabel.rectTransform, 16f, 4f, 16f, 4f);
+            _toastText = UiKit.CreateText("ToastText", rect, string.Empty, 13, new Color(0.96f, 0.97f, 0.99f, 0.95f), TextAnchor.MiddleCenter);
+            UiKit.Stretch(_toastText.rectTransform, 12f, 2f, 12f, 2f);
         }
 
-        // --- Публичный API ----------------------------------------------------
+        // --- Публичный API (его вызывает GameBootstrap) -----------------------
         public void Show()
         {
             Build();
+
             if (_canvas != null)
                 _canvas.gameObject.SetActive(true);
         }
@@ -192,6 +172,7 @@ namespace Atagi.Game.UI
         public void BindPlayer(Transform player)
         {
             Build();
+
             if (Minimap != null)
                 Minimap.SetTarget(player);
         }
@@ -199,40 +180,46 @@ namespace Atagi.Game.UI
         public void SetNickname(string nickname)
         {
             Build();
-            if (_nicknameLabel != null)
-                _nicknameLabel.text = string.IsNullOrEmpty(nickname) ? "—" : nickname;
+
+            if (_nicknameText != null)
+                _nicknameText.text = string.IsNullOrEmpty(nickname) ? "—" : nickname;
         }
 
+        /// <summary>Скин в минималистичном HUD не показываем — оставлено для совместимости API.</summary>
         public void SetSkin(string humanReadableTitle)
         {
-            if (_skinLabel != null)
-                _skinLabel.text = "Скин: " + humanReadableTitle;
         }
 
         public void SetServer(string name)
         {
-            if (_serverLabel != null)
-                _serverLabel.text = name + " · зимний сезон";
+            if (!string.IsNullOrEmpty(name))
+                serverName = name;
+
+            if (_serverText != null)
+                _serverText.text = serverName;
         }
 
         public void SetLocation(string name)
         {
-            if (_locationLabel != null)
-                _locationLabel.text = "«" + name + "»";
+            if (!string.IsNullOrEmpty(name))
+                locationName = name;
+
+            if (_locationText != null)
+                _locationText.text = "«" + locationName + "»";
 
             if (Minimap != null)
-                Minimap.SetLocationName("«" + name + "» · вокзал");
+                Minimap.SetLocationName("«" + locationName + "»");
         }
 
-        /// <summary>Всплывающее сообщение вверху экрана.</summary>
+        /// <summary>Короткое сообщение сверху по центру.</summary>
         public void Toast(string message, float seconds = 3.5f)
         {
             Build();
 
-            if (_toastLabel == null)
+            if (_toastText == null)
                 return;
 
-            _toastLabel.text = message;
+            _toastText.text = message;
             _toastTimer = Mathf.Max(0.5f, seconds);
 
             if (_toastGroup != null)
@@ -245,8 +232,14 @@ namespace Atagi.Game.UI
                 return;
 
             _toastTimer -= Time.deltaTime;
-            float fade = Mathf.Clamp01(_toastTimer / 0.6f);
-            _toastGroup.alpha = Mathf.Min(1f, fade);
+
+            if (_toastTimer <= 0f)
+            {
+                _toastGroup.alpha = 0f;
+                return;
+            }
+
+            _toastGroup.alpha = Mathf.Min(1f, _toastTimer / 0.5f);
         }
     }
 }
