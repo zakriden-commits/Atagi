@@ -529,12 +529,14 @@ namespace Atagi.Game.EditorTools
                 toJump.hasExitTime = false;
                 toJump.exitTime = 0f;
                 toJump.offset = 0f;
-                toJump.duration = 0.05f;
+                toJump.duration = 0.14f;
+                toJump.hasFixedDuration = true;
                 toJump.AddCondition(AnimatorConditionMode.If, 0f, "Jump");
 
                 AnimatorStateTransition back = jumpState.AddTransition(locomotion);
                 back.hasExitTime = false;
-                back.duration = 0.12f;
+                back.duration = 0.18f;
+                back.hasFixedDuration = true;
                 back.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
 
                 AnimatorState fallState = null;
@@ -561,16 +563,22 @@ namespace Atagi.Game.EditorTools
                 AnimatorState attackState = machine.AddState("Attack");
                 attackState.motion = attack;
 
+                // Плавный вход/выход: резкий щелчок из Idle в удар выглядел как телепорт.
                 AnimatorStateTransition toAttack = locomotion.AddTransition(attackState);
                 toAttack.hasExitTime = false;
-                toAttack.duration = 0.06f;
+                toAttack.exitTime = 0f;
+                toAttack.offset = 0f;
+                toAttack.duration = 0.2f;
+                toAttack.hasFixedDuration = true;
                 toAttack.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
                 toAttack.canTransitionToSelf = false;
 
                 AnimatorStateTransition fromAttack = attackState.AddTransition(locomotion);
                 fromAttack.hasExitTime = true;
-                fromAttack.exitTime = 0.82f;
-                fromAttack.duration = 0.1f;
+                fromAttack.exitTime = 0.78f;
+                fromAttack.duration = 0.22f;
+                fromAttack.hasFixedDuration = true;
+                fromAttack.canTransitionToSelf = false;
             }
 
             EditorUtility.SetDirty(controller);

@@ -81,6 +81,8 @@ namespace Atagi.Game.EditorTools
         {
             new Entry("1n3PcOhCdBKgFvYyj7y15aOuj2P0T2PMF", "kenney_city-kit-commercial_2.1.zip", Kind.ZipModels, StationFolder + "/CityKitCommercial"),
             new Entry("1VpYlno3ClwuFC7sFkeqxK9HhXvk3eB1a", "kenney_city-kit-roads.zip", Kind.ZipModels, StationFolder + "/CityKitRoads"),
+            new Entry("17q6iQ4Sg9U-7hZlJ3NjVlzX7yQfxaQbM", "road-pack.fbx", Kind.Model, StationFolder + "/RoadPack"),
+            new Entry("1bw7Zu2aTzb-wru-9WePUK7DTAHDxCvkL", "models.fbx", Kind.Model, StationFolder + "/PsxModels"),
             new Entry("1Q05MuhmBY-X9gTqs-rW-WccK226jQ-6S", "snow_01_translucent_2k.png", Kind.Texture, TextureFolder),
             new Entry("1BaGzqfmIc2dpXhuEXaBsDpMfF49MBFDO", "snow_01_disp_2k.png", Kind.Texture, TextureFolder),
             new Entry("19rhfBt5Q0RQEAbLvl8YyGcBnj76mapgb", "snow_01_rough_2k.jpg", Kind.Texture, TextureFolder)

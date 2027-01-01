@@ -29,6 +29,7 @@ namespace Atagi.Game.World
         [SerializeField] private int buildingCount = 3;
         [SerializeField] private int benchCount = 5;
         [SerializeField] private int lampCount = 7;
+        [SerializeField] private int propCount = 10;
         [SerializeField] private bool buildOnAwake = true;
 
         [Header("Вид")]
@@ -40,6 +41,7 @@ namespace Atagi.Game.World
         private Dictionary<string, GameObject> _index;
         private List<KitModule> _modules;
         private Material _palette;
+        private readonly Dictionary<string, Material> _flatMaterials = new Dictionary<string, Material>();
 
         /// <summary>Сколько объектов реально установлено.</summary>
         public int ModulesSpawned { get; private set; }
@@ -55,10 +57,11 @@ namespace Atagi.Game.World
         /// <summary>Здание вокзала (метка на миникарте).</summary>
         public Vector3 BuildingCenter { get { return transform.position + new Vector3(0f, 0f, platformWidth * 0.62f); } }
 
-        /// <summary>Модуль кита с измеренными габаритами.</summary>
+        /// <summary>Модуль кита: либо целый FBX, либо одна деталь внутри «пака» (road-pack.fbx).</summary>
         private sealed class KitModule
         {
-            public GameObject Prefab;
+            public GameObject Pack;
+            public string ChildPath;
             public string Name;
             public Vector3 Size;
 
@@ -145,6 +148,7 @@ namespace Atagi.Game.World
             BuildStationBuilding(building);
             BuildCanopy(column, roof);
             BuildFurniture(bench, lamp);
+            BuildProps(used);
 
             if (showSign)
                 BuildSign();
@@ -217,7 +221,7 @@ namespace Atagi.Game.World
 
             for (int i = 0; i < _modules.Count; i++)
             {
-                if (_modules[i].Prefab == prefab || _modules[i].Name == prefab.name)
+                if (_modules[i].Pack == prefab || _modules[i].Name == prefab.name)
                     return _modules[i];
             }
 
@@ -250,23 +254,144 @@ namespace Atagi.Game.World
 
             foreach (KeyValuePair<string, GameObject> pair in _index)
             {
-                GameObject prefab = pair.Value;
+                GameObject pack = pair.Value;
 
-                if (prefab.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+                if (pack.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
                     continue;
 
-                if (!Measure(prefab, out Vector3 size))
-                    continue;
+                GameObject probe = Instantiate(pack);
+                probe.transform.position = Vector3.zero;
+                probe.transform.rotation = Quaternion.identity;
 
-                _modules.Add(new KitModule
+                List<PartBounds> parts = CollectParts(probe);
+
+                if (parts.Count <= 1)
                 {
-                    Prefab = prefab,
-                    Name = pair.Key,
-                    Size = size
-                });
+                    if (TryGetBounds(probe, out Bounds whole))
+                    {
+                        _modules.Add(new KitModule
+                        {
+                            Pack = pack,
+                            ChildPath = string.Empty,
+                            Name = pair.Key,
+                            Size = Sanitize(whole.size)
+                        });
+                    }
+                }
+                else
+                {
+                    // Пак с несколькими деталями: каждая деталь — отдельный модуль вокзала.
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        PartBounds part = parts[i];
+                        string path = RelativePath(probe.transform, part.Root);
+
+                        if (string.IsNullOrEmpty(path))
+                            continue;
+
+                        string name = part.Root.name.ToLowerInvariant();
+
+                        if (string.IsNullOrEmpty(name))
+                            name = "part_" + i;
+
+                        _modules.Add(new KitModule
+                        {
+                            Pack = pack,
+                            ChildPath = path,
+                            Name = name,
+                            Size = Sanitize(part.Bounds.size)
+                        });
+                    }
+                }
+
+                if (Application.isPlaying)
+                    Destroy(probe);
+                else
+                    DestroyImmediate(probe);
             }
 
             _modules.Sort(delegate(KitModule a, KitModule b) { return b.Area.CompareTo(a.Area); });
+        }
+
+        private struct PartBounds
+        {
+            public Transform Root;
+            public Bounds Bounds;
+        }
+
+        /// <summary>Детали пака: верхнеуровневые объекты под корнем, у которых есть рендерер.</summary>
+        private static List<PartBounds> CollectParts(GameObject root)
+        {
+            var result = new List<PartBounds>();
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            var map = new Dictionary<Transform, Bounds>();
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+
+                if (renderer == null || renderer is ParticleSystemRenderer || renderer is TrailRenderer)
+                    continue;
+
+                Transform owner = renderer.transform;
+                Transform top = owner;
+
+                while (top.parent != null && top.parent != root.transform)
+                    top = top.parent;
+
+                if (top == root.transform)
+                    continue;
+
+                Bounds bounds = renderer.bounds;
+
+                if (map.ContainsKey(top))
+                {
+                    Bounds merged = map[top];
+                    merged.Encapsulate(bounds);
+                    map[top] = merged;
+                }
+                else
+                {
+                    map[top] = bounds;
+                }
+            }
+
+            foreach (KeyValuePair<Transform, Bounds> pair in map)
+            {
+                result.Add(new PartBounds { Root = pair.Key, Bounds = pair.Value });
+            }
+
+            result.Sort(delegate(PartBounds a, PartBounds b) { return b.Bounds.size.sqrMagnitude.CompareTo(a.Bounds.size.sqrMagnitude); });
+            return result;
+        }
+
+        private static string RelativePath(Transform root, Transform target)
+        {
+            if (target == null || target == root)
+                return string.Empty;
+
+            var stack = new List<string>();
+            Transform current = target;
+
+            while (current != null && current != root)
+            {
+                stack.Add(current.name);
+                current = current.parent;
+            }
+
+            if (current != root)
+                return string.Empty;
+
+            stack.Reverse();
+            return string.Join("/", stack.ToArray());
+        }
+
+        private static Vector3 Sanitize(Vector3 size)
+        {
+            return new Vector3(
+                Mathf.Max(0.01f, Mathf.Abs(size.x)),
+                Mathf.Max(0.01f, Mathf.Abs(size.y)),
+                Mathf.Max(0.01f, Mathf.Abs(size.z)));
         }
 
         private void ReportKitContents()
@@ -315,14 +440,22 @@ namespace Atagi.Game.World
         {
             switch (role)
             {
-                case "ground": return new[] { "pavement", "sidewalk", "tile", "plaza", "floor", "road-straight", "road" };
-                case "rail": return new[] { "rail", "track", "sleeper" };
-                case "station_building": return new[] { "building-a", "building-b", "building-small", "building", "station", "hall" };
-                case "canopy": return new[] { "overhang", "awning", "roof", "canopy", "shelter" };
-                case "column": return new[] { "column", "pillar" };
-                case "bench": return new[] { "bench", "seat", "planter" };
-                case "lamp": return new[] { "lightpost", "light-post", "streetlight", "light", "lamp" };
-                default: return new string[0];
+                case "ground":
+                    return new[] { "sidewalk", "pavement", "tile", "plaza", "floor", "road-straight", "straight", "road" };
+                case "rail":
+                    return new[] { "rail", "track", "sleeper" };
+                case "station_building":
+                    return new[] { "building", "station", "hall", "shop", "store", "warehouse" };
+                case "canopy":
+                    return new[] { "overhang", "awning", "roof", "canopy", "shelter", "bus stop", "bus-stop" };
+                case "column":
+                    return new[] { "column", "pillar", "pole" };
+                case "bench":
+                    return new[] { "bench", "seat", "planter" };
+                case "lamp":
+                    return new[] { "street lamp", "streetlamp", "streetlight", "street light", "lamp", "light" };
+                default:
+                    return new string[0];
             }
         }
 
@@ -347,13 +480,16 @@ namespace Atagi.Game.World
                 for (int z = 0; z < countZ; z++)
                 {
                     var position = new Vector3(startX + x * cellX, platformOffsetY, startZ + z * cellZ);
-                    SpawnModule(ground.Prefab, position, 0f, true);
+                    SpawnModule(ground, position, 0f, true);
                 }
             }
         }
 
         private void BuildRails(KitModule rail)
         {
+            if (rail == null)
+                return;
+
             float cellX = Mathf.Max(1.5f, rail.Size.x);
 
             int count = Mathf.Clamp(Mathf.CeilToInt(platformLength / cellX), 1, 48);
@@ -361,10 +497,10 @@ namespace Atagi.Game.World
 
             for (int line = 0; line < 2; line++)
             {
-                float z = -platformWidth * 0.5f - 3f - line * Mathf.Max(3f, rail.Size.z + 1.2f);
+                float z = -platformWidth * 0.5f - 3f - line * Mathf.Max(3f, rail.Size.z + 1.5f);
 
                 for (int i = 0; i < count; i++)
-                    SpawnModule(rail.Prefab, new Vector3(startX + i * cellX, 0f, z), 0f, true);
+                    SpawnModule(rail, new Vector3(startX + i * cellX, 0f, z), 0f, true);
             }
         }
 
@@ -380,7 +516,7 @@ namespace Atagi.Game.World
             for (int i = 0; i < count; i++)
             {
                 float offset = (i - (count - 1) * 0.5f) * (building.Size.x + 2.5f);
-                SpawnModule(building.Prefab, new Vector3(offset, 0f, z), 180f, true);
+                SpawnModule(building, new Vector3(offset, 0f, z), 180f, true);
             }
         }
 
@@ -402,12 +538,12 @@ namespace Atagi.Game.World
 
                 if (column != null)
                 {
-                    SpawnModule(column.Prefab, new Vector3(x, platformOffsetY, z - 2.8f), 0f, true);
-                    SpawnModule(column.Prefab, new Vector3(x, platformOffsetY, z + 2.8f), 0f, true);
+                    SpawnModule(column, new Vector3(x, platformOffsetY, z - 2.8f), 0f, true);
+                    SpawnModule(column, new Vector3(x, platformOffsetY, z + 2.8f), 0f, true);
                 }
 
                 if (roof != null)
-                    SpawnModule(roof.Prefab, new Vector3(x, platformOffsetY + columnHeight, z), 0f, false);
+                    SpawnModule(roof, new Vector3(x, platformOffsetY + columnHeight, z), 0f, false);
             }
         }
 
@@ -421,7 +557,7 @@ namespace Atagi.Game.World
                 for (int i = 0; i < count; i++)
                 {
                     float x = -span * 0.5f + span * (count > 1 ? (float)i / (count - 1) : 0.5f);
-                    SpawnModule(bench.Prefab, new Vector3(x, platformOffsetY, platformWidth * 0.3f), 180f, true);
+                    SpawnModule(bench, new Vector3(x, platformOffsetY, platformWidth * 0.3f), 180f, true);
                 }
             }
 
@@ -433,10 +569,44 @@ namespace Atagi.Game.World
                 for (int i = 0; i < count; i++)
                 {
                     float x = -span * 0.5f + span * (count > 1 ? (float)i / (count - 1) : 0.5f);
-                    GameObject post = SpawnModule(lamp.Prefab, new Vector3(x, platformOffsetY, platformWidth * 0.42f), 0f, true);
+                    GameObject post = SpawnModule(lamp, new Vector3(x, platformOffsetY, platformWidth * 0.42f), 0f, true);
 
                     if (addLampLights && post != null && i % 2 == 0)
                         AddLampLight(post);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Мелкие предметы кита (ящики, конусы, урны, знаки, барьеры) — по краю перрона.
+        /// Каждый тип ставится один раз, чтобы не засорять платформу.
+        /// </summary>
+        private void BuildProps(List<string> used)
+        {
+            int placed = 0;
+            int limit = Mathf.Clamp(propCount, 0, 20);
+            float span = platformLength - 10f;
+
+            for (int i = 0; i < _modules.Count && placed < limit; i++)
+            {
+                KitModule module = _modules[i];
+
+                if (used.Contains(module.Name))
+                    continue;
+
+                float maxDimension = Mathf.Max(module.Size.x, Mathf.Max(module.Size.y, module.Size.z));
+
+                if (maxDimension > 2.6f || module.Size.y < 0.1f)
+                    continue;
+
+                float t = limit > 1 ? (float)placed / (limit - 1) : 0.5f;
+                float x = -span * 0.5f + span * t;
+                float z = platformWidth * 0.36f;
+
+                if (SpawnModule(module, new Vector3(x, platformOffsetY, z), 180f * (placed % 2), true) != null)
+                {
+                    used.Add(module.Name);
+                    placed++;
                 }
             }
         }
@@ -489,8 +659,7 @@ namespace Atagi.Game.World
             var collider = plate.AddComponent<BoxCollider>();
             collider.size = new Vector3(13f, 2f, 0.24f);
 
-            // Две плоскости с текстом навстречу друг другу: какая бы сторона ни смотрела
-            // на игрока, надпись читается слева-направо (раньше была зеркальной).
+            // Две плоскости с текстом навстречу друг другу: читается с любой стороны.
             CreateSignText(root.transform, -0.15f, 0f);
             CreateSignText(root.transform, 0.15f, 180f);
 
@@ -525,24 +694,48 @@ namespace Atagi.Game.World
 
         // --------------------------------------------------------- размещение
 
-        private GameObject SpawnModule(GameObject prefab, Vector3 localPosition, float yaw, bool snapToGround)
+        /// <summary>
+        /// Ставит модуль: если это деталь пака — вырезает её из общего FBX,
+        /// затем центрирует по габаритам и прижимает низом к нужной высоте.
+        /// </summary>
+        private GameObject SpawnModule(KitModule module, Vector3 localPosition, float yaw, bool snapToGround)
         {
-            if (prefab == null)
+            if (module == null || module.Pack == null)
                 return null;
 
-            var instance = Instantiate(prefab, transform, false);
-            instance.name = prefab.name;
-            instance.transform.localPosition = localPosition;
-            instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            GameObject instance;
 
-            ApplyPalette(instance);
-
-            if (snapToGround && TryGetBounds(instance, out Bounds bounds))
+            if (string.IsNullOrEmpty(module.ChildPath))
             {
-                float groundY = transform.position.y + localPosition.y;
-                instance.transform.position += Vector3.up * (groundY - bounds.min.y);
+                instance = Instantiate(module.Pack, transform, false);
+            }
+            else
+            {
+                var pack = Instantiate(module.Pack, transform, false);
+                pack.transform.localPosition = Vector3.zero;
+                pack.transform.localRotation = Quaternion.identity;
+                pack.transform.localScale = Vector3.one;
+
+                Transform part = pack.transform.Find(module.ChildPath);
+
+                if (part == null)
+                {
+                    RemoveObject(pack);
+                    AtagiLog.Warn("[Atagi] Не нашёл деталь «" + module.ChildPath + "» в паке " + module.Pack.name);
+                    return null;
+                }
+
+                part.SetParent(transform, false);
+                instance = part.gameObject;
+                RemoveObject(pack);
             }
 
+            instance.name = module.Name;
+            instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            instance.transform.localPosition = localPosition;
+
+            ApplyPalette(instance);
+            PlaceByBounds(instance, localPosition, snapToGround);
             EnsureColliders(instance);
 
             var renderers = instance.GetComponentsInChildren<Renderer>(true);
@@ -552,6 +745,32 @@ namespace Atagi.Game.World
 
             ModulesSpawned++;
             return instance;
+        }
+
+        /// <summary>Центрирует модуль по XZ и (если нужно) прижимает низ к поверхности.</summary>
+        private void PlaceByBounds(GameObject instance, Vector3 localPosition, bool snapToGround)
+        {
+            if (!TryGetBounds(instance, out Bounds bounds))
+                return;
+
+            Vector3 target = transform.position + localPosition;
+            Vector3 delta = new Vector3(target.x - bounds.center.x, 0f, target.z - bounds.center.z);
+
+            if (snapToGround)
+                delta.y = target.y - bounds.min.y;
+
+            instance.transform.position += delta;
+        }
+
+        private static void RemoveObject(GameObject go)
+        {
+            if (go == null)
+                return;
+
+            if (Application.isPlaying)
+                Destroy(go);
+            else
+                DestroyImmediate(go);
         }
 
         private static bool TryGetBounds(GameObject root, out Bounds bounds)
@@ -661,10 +880,27 @@ namespace Atagi.Game.World
             return fallback;
         }
 
+        private static readonly Color[] FlatColors =
+        {
+            new Color(0.42f, 0.44f, 0.48f),
+            new Color(0.34f, 0.38f, 0.45f),
+            new Color(0.52f, 0.47f, 0.40f),
+            new Color(0.38f, 0.44f, 0.40f),
+            new Color(0.47f, 0.42f, 0.46f),
+            new Color(0.30f, 0.33f, 0.37f)
+        };
+
+        /// <summary>
+        /// Красит модули. Если в ките есть палитра — берём её, если нет (текстуры пака ещё
+        /// не залиты) — плоский цвет по имени модуля, чтобы не было белых болванок.
+        /// </summary>
         private void ApplyPalette(GameObject instance)
         {
             if (_palette == null)
+            {
+                ApplyFlatColors(instance);
                 return;
+            }
 
             var renderers = instance.GetComponentsInChildren<Renderer>(true);
 
@@ -695,6 +931,77 @@ namespace Atagi.Game.World
                 if (changed)
                     renderers[i].sharedMaterials = materials;
             }
+        }
+
+        private void ApplyFlatColors(GameObject instance)
+        {
+            var renderers = instance.GetComponentsInChildren<Renderer>(true);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+
+                if (renderer == null || renderer is ParticleSystemRenderer)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+
+                if (materials.Length == 0)
+                {
+                    renderer.sharedMaterial = GetFlatMaterial(instance.name);
+                    continue;
+                }
+
+                bool changed = false;
+
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    if (materials[m] == null || materials[m].mainTexture == null)
+                    {
+                        materials[m] = GetFlatMaterial(instance.name + "/" + m);
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                    renderer.sharedMaterials = materials;
+            }
+        }
+
+        private Material GetFlatMaterial(string key)
+        {
+            Material material;
+
+            if (_flatMaterials.TryGetValue(key, out material))
+                return material;
+
+            Shader shader = ShaderForLit();
+
+            if (shader == null)
+                return null;
+
+            int hash = 0;
+
+            for (int i = 0; i < key.Length; i++)
+                hash = hash * 31 + key[i];
+
+            Color color = FlatColors[Mathf.Abs(hash) % FlatColors.Length];
+
+            material = new Material(shader) { name = "M_Kit_" + Mathf.Abs(hash) };
+
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+            else if (material.HasProperty("_Color"))
+                material.SetColor("_Color", color);
+
+            if (material.HasProperty("_Glossiness"))
+                material.SetFloat("_Glossiness", 0.05f);
+
+            if (material.HasProperty("_Smoothness"))
+                material.SetFloat("_Smoothness", 0.05f);
+
+            _flatMaterials[key] = material;
+            return material;
         }
 
         private static void ApplyTexture(Material material, Texture2D texture)
