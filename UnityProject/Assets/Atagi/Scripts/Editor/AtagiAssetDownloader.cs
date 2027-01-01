@@ -49,6 +49,17 @@ namespace Atagi.Game.EditorTools
         }
 
         // ID файлов из папки Drive (обновляется при добавлении новых файлов).
+        /// <summary>Кэш скачанных файлов вне проекта: переживает переустановку/пересборку проекта.</summary>
+        private static string CacheFolder
+        {
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Atagi", "AssetCache");
+            }
+        }
+
         private static readonly Entry[] CharacterEntries =
         {
             new Entry("1aaWaCU5sa3fJ9XWqPghdDIxr4tJq1fIl", "Standing Idle.fbx", Kind.Model, CharacterFolder),
@@ -75,6 +86,7 @@ namespace Atagi.Game.EditorTools
         private static int _total;
         private static int _done;
         private static int _failed;
+        private static int _restored;
 
         [MenuItem("Atagi/0. Скачать персонажа и анимации", false, 0)]
         public static void DownloadCharacter()
@@ -104,6 +116,7 @@ namespace Atagi.Game.EditorTools
             _total = 0;
             _done = 0;
             _failed = 0;
+            _restored = 0;
 
             for (int i = 0; i < entries.Length; i++)
             {
@@ -115,13 +128,28 @@ namespace Atagi.Game.EditorTools
                 if (entries[i].Kind == Kind.ZipModels ? AssetDatabase.IsValidFolder(entries[i].TargetFolder) : File.Exists(target))
                     continue;
 
+                // Уже качали раньше — берём из кэша, интернет не нужен.
+                if (RestoreFromCache(entries[i]))
+                {
+                    _restored++;
+                    continue;
+                }
+
                 _queue.Enqueue(entries[i]);
                 _total++;
             }
 
             if (_total == 0)
             {
-                EditorUtility.DisplayDialog("Atagi · Загрузка", "Всё уже скачано. Можно запускать Atagi → 2 и Atagi → 1.", "Ок");
+                AssetDatabase.Refresh();
+
+                string already = _restored > 0
+                    ? "Всё уже было скачано ранее (" + _restored + " файлов восстановлены из кэша)."
+                    : "Всё уже скачано.";
+
+                Debug.Log("<b>[Atagi]</b> " + already + " Дальше: Atagi → 2 → Atagi → 3 → Atagi → 1 → Play.");
+                EditorUtility.DisplayDialog("Atagi · Загрузка",
+                    already + "\n\nДальше: Atagi → 2 (модель) → Atagi → 3 (вокзал) → Atagi → 1 (сцена) → Play.", "Ок");
                 return;
             }
 
@@ -191,6 +219,7 @@ namespace Atagi.Game.EditorTools
 
             try
             {
+                SaveToCache(_current, _tempPath);
                 Apply(_current, _tempPath);
                 _done++;
             }
@@ -202,6 +231,44 @@ namespace Atagi.Game.EditorTools
 
             Cleanup();
             StartNext();
+        }
+
+        private static string CachePathFor(Entry entry)
+        {
+            return Path.Combine(CacheFolder, entry.Id + "_" + entry.FileName);
+        }
+
+        private static void SaveToCache(Entry entry, string file)
+        {
+            try
+            {
+                Directory.CreateDirectory(CacheFolder);
+                File.Copy(file, CachePathFor(entry), true);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[Atagi] Не удалось сохранить в кэш «" + entry.FileName + "»: " + exception.Message);
+            }
+        }
+
+        private static bool RestoreFromCache(Entry entry)
+        {
+            string cached = CachePathFor(entry);
+
+            if (!File.Exists(cached))
+                return false;
+
+            try
+            {
+                Apply(entry, cached);
+                Debug.Log("[Atagi] Из кэша: " + entry.FileName + " → " + entry.TargetFolder);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[Atagi] Кэш «" + entry.FileName + "» не подошёл: " + exception.Message);
+                return false;
+            }
         }
 
         /// <summary>
@@ -316,6 +383,7 @@ namespace Atagi.Game.EditorTools
             AssetDatabase.Refresh();
 
             string message = "Скачано: " + _done + " из " + _total +
+                             (_restored > 0 ? "\nВосстановлено из кэша: " + _restored : string.Empty) +
                              (_failed > 0 ? "\nНе удалось: " + _failed + " (см. Console)" : string.Empty) +
                              "\n\nДальше: Atagi → 2 (модель) → Atagi → 3 (вокзал) → Atagi → 1 (сцена) → Play.";
 
