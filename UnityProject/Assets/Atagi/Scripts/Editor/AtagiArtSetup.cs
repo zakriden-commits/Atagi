@@ -399,16 +399,16 @@ namespace Atagi.Game.EditorTools
 
         /// <summary>Раскладывает клипы по ролям: сначала по имени файла, затем по имени клипа.</summary>
         /// <summary>
-        /// Порядок кандидатов на клипы: сначала лёгкие файлы (чистые анимации без скина),
-        /// «zombie»-анимации — в самом конце, чтобы удар брался из нормального Hook Punch.
+        /// Порядок кандидатов на клипы: удар берём из «zombie punch» (это новая анимация удара),
+        /// остальные роли — из самых лёгких файлов (чистые анимации без скина).
         /// </summary>
         private static int CompareClipSources(string a, string b)
         {
-            int zombieA = Path.GetFileName(a).ToLowerInvariant().Contains("zombie") ? 1 : 0;
-            int zombieB = Path.GetFileName(b).ToLowerInvariant().Contains("zombie") ? 1 : 0;
+            int punchA = Path.GetFileName(a).ToLowerInvariant().Contains("zombie") ? 0 : 1;
+            int punchB = Path.GetFileName(b).ToLowerInvariant().Contains("zombie") ? 0 : 1;
 
-            if (zombieA != zombieB)
-                return zombieA - zombieB;
+            if (punchA != punchB)
+                return punchA - punchB;
 
             try
             {
