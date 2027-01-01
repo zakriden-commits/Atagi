@@ -1,0 +1,12 @@
+{
+  "servers": [
+    {
+      "name": "Chechnya",
+      "endpoint": "play.atagi.local:7777",
+      "channel": "основной",
+      "isOnline": true,
+      "players": 0,
+      "maxPlayers": 200
+    }
+  ]
+}

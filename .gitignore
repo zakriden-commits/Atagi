@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+#  Unity
+# ---------------------------------------------------------------------------
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Автогенерируемые файлы проекта Unity
+/[Aa]ssets/[Aa]rtifacts/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Кэш пакетов / лицензии
+UnityProject/[Ll]ibrary/
+UnityProject/[Tt]emp/
+UnityProject/[Ll]ogs/
+UnityProject/[Oo]bj/
+UnityProject/[Bb]uild/
+UnityProject/[Bb]uilds/
+UnityProject/[Uu]ser[Ss]ettings/
+UnityProject/Packages/packages-lock.json
+UnityProject/ProjectSettings/boot.config
+
+# Visual Studio / Rider
+.vs/
+.idea/
+.vscode/
+*.user
+*.userprefs
+
+# ---------------------------------------------------------------------------
+#  Лаунчер (.NET 8 / WPF)
+# ---------------------------------------------------------------------------
+Launcher/bin/
+Launcher/obj/
+Launcher/publish/
+**/bin/Debug/
+**/obj/Debug/
+
+# ---------------------------------------------------------------------------
+#  Прочее
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.log
+*.bak
+*.corrupt-*
+desktop.ini
+
+# Локальные секреты/подписи (никогда не в гит)
+*.keystore
+*.jks
+secrets.json
