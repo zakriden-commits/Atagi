@@ -41,6 +41,11 @@ namespace Atagi.Game.EditorTools
             EnsureLayer(PlayerLayerName);
             EnsureLayer(IgnoreMinimapLayerName);
 
+            // Если FBX «Рыжика» уже лежит в Art/Characters/Ryzhik — собираем префаб автоматически,
+            // чтобы от игрока не требовалось отдельного шага меню.
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(AtagiArtSetup.CharacterPrefabPath) == null)
+                AtagiArtSetup.EnsureRyzhikPrefab(false);
+
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             SetupLightingAndFog();

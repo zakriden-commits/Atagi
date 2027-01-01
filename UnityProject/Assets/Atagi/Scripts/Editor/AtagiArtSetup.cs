@@ -41,33 +41,51 @@ namespace Atagi.Game.EditorTools
         [MenuItem("Atagi/2. Рыжик: модель + анимации", false, 2)]
         public static void SetupRyzhik()
         {
+            EnsureRyzhikPrefab(true);
+        }
+
+        /// <summary>
+        /// Полный пайплайн «FBX → Humanoid → Animator → префаб в Resources».
+        /// Вызывается из меню 2 и автоматически из меню 1, если префаба ещё нет.
+        /// </summary>
+        public static bool EnsureRyzhikPrefab(bool interactive)
+        {
             EnsureFolder(CharacterOutputFolder);
+
+            if (!interactive && AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPrefabPath) != null)
+                return true;
 
             string bodyPath = FindBodyModel(CharacterSourceFolder);
 
             if (string.IsNullOrEmpty(bodyPath))
             {
-                EditorUtility.DisplayDialog(
-                    "Atagi · Рыжик",
-                    "Не нашёл FBX-модель в папке:\n" + CharacterSourceFolder +
-                    "\n\n1) Скачайте бесплатную Humanoid-модель в базовой одежде (Mixamo / Quaternius / MPFB2).\n" +
-                    "2) Положите .fbx туда же (анимации — отдельными файлами, можно с «@» в имени).\n" +
-                    "3) Запустите это меню снова.\n\nПодробности: docs/ASSET_IMPORT_PLAYBOOK.md",
-                    "Понятно");
+                string message = "Не нашёл FBX-модель в папке:\n" + CharacterSourceFolder +
+                                 "\n\nПоложите .fbx туда же и запустите меню снова.";
 
-                Debug.LogWarning("[Atagi] Нет модели в " + CharacterSourceFolder + " — префаб оставлен с капсулой-заглушкой.");
-                return;
+                if (interactive)
+                    EditorUtility.DisplayDialog("Atagi · Рыжик", message, "Понятно");
+                else
+                    Debug.LogWarning("[Atagi] " + message);
+
+                return false;
             }
 
-            ConfigureHumanoidImport(bodyPath);
+            ConfigureImport(bodyPath, true);
 
             Avatar avatar = LoadAvatar(bodyPath);
+            bool humanoid = avatar != null && avatar.isValid && avatar.isHuman;
 
-            if (avatar == null || !avatar.isValid || !avatar.isHuman)
+            if (!humanoid)
             {
-                Debug.LogError("[Atagi] Риг не Humanoid: " + bodyPath +
-                               "\nВ инспекторе FBX → Rig → Animation Type = Humanoid, Avatar Definition = Create From This Model, затем Apply.");
-                return;
+                // Риг не смапился в Humanoid (например, кастомные имена костей).
+                // Generic работает с клипами того же скелета — модель всё равно будет двигаться.
+                ConfigureImport(bodyPath, false);
+                avatar = null;
+
+                Debug.LogWarning("[Atagi] Humanoid-маппинг не удался для " + bodyPath +
+                                 " — модель импортирована как Generic. Анимации из этой же папки всё равно играют " +
+                                 "(это один скелет). Для ретаргета клипов с других моделей нужен Humanoid: " +
+                                 "FBX → Rig → Humanoid → Auto Map.");
             }
 
             Dictionary<string, AnimationClip> clips = CollectClips(CharacterSourceFolder);
@@ -82,25 +100,24 @@ namespace Atagi.Game.EditorTools
             clips.TryGetValue("run", out run);
             clips.TryGetValue("jump", out jump);
 
-            AnimatorController controller = BuildController(idle, walk, run, jump);
+            AnimatorController controller = BuildController(idle, walk, run, jump, interactive);
 
             if (controller == null)
-                return;
+                return false;
 
-            string prefabPath = BuildCharacterPrefab(bodyPath, avatar, controller);
+            BuildCharacterPrefab(bodyPath, avatar, controller);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log("<b>[Atagi]</b> «Рыжик» готов: " + prefabPath +
-                      "\nAnimator: " + ControllerPath +
+            Debug.Log("<b>[Atagi]</b> «Рыжик» готов: " + CharacterPrefabPath +
+                      "\nРиг: " + (humanoid ? "Humanoid" : "Generic (Humanoid не смапился)") +
                       "\nКлипы — idle: " + (idle != null ? idle.name : "НЕТ") +
                       ", walk: " + (walk != null ? walk.name : "НЕТ") +
                       ", run: " + (run != null ? run.name : "НЕТ") +
-                      ", jump: " + (jump != null ? jump.name : "НЕТ") +
-                      "\nДальше: меню Atagi → 1 (пересобрать сцену), затем Play.");
+                      ", jump: " + (jump != null ? jump.name : "НЕТ"));
 
-            Selection.activeObject = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            return true;
         }
 
         private static string FindBodyModel(string folder)
@@ -141,7 +158,7 @@ namespace Atagi.Game.EditorTools
             return candidates.Count > 0 ? candidates[0] : null;
         }
 
-        private static void ConfigureHumanoidImport(string path)
+        private static void ConfigureImport(string path, bool humanoid)
         {
             var importer = AssetImporter.GetAtPath(path) as ModelImporter;
 
@@ -149,22 +166,19 @@ namespace Atagi.Game.EditorTools
                 return;
 
             bool dirty = false;
+            ModelImporterAnimationType wanted = humanoid
+                ? ModelImporterAnimationType.Human
+                : ModelImporterAnimationType.Generic;
 
-            if (importer.animationType != ModelImporterAnimationType.Human)
+            if (importer.animationType != wanted)
             {
-                importer.animationType = ModelImporterAnimationType.Human;
+                importer.animationType = wanted;
                 dirty = true;
             }
 
-            if (importer.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+            if (humanoid && importer.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
             {
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-                dirty = true;
-            }
-
-            if (!importer.importAnimation)
-            {
-                importer.importAnimation = true;
                 dirty = true;
             }
 
@@ -238,16 +252,17 @@ namespace Atagi.Game.EditorTools
         }
 
         /// <summary>Animator Controller: BlendTree Idle/Walk/Run по параметру Speed + состояние Jump.</summary>
-        private static AnimatorController BuildController(AnimationClip idle, AnimationClip walk, AnimationClip run, AnimationClip jump)
+        private static AnimatorController BuildController(AnimationClip idle, AnimationClip walk, AnimationClip run, AnimationClip jump, bool interactive)
         {
             if (idle == null && walk == null && run == null)
             {
-                EditorUtility.DisplayDialog(
-                    "Atagi · Анимации",
-                    "Модель настроена как Humanoid, но клипов (idle/walk/run) не найдено.\n\n" +
-                    "Скачайте анимации на Mixamo (In Place, FBX for Unity) и положите .fbx в ту же папку:\n" +
-                    CharacterSourceFolder + "\n\nЗатем запустите меню снова.",
-                    "Понятно");
+                string message = "Клипов (idle/walk/run) не найдено в " + CharacterSourceFolder +
+                                 "\nСкачайте анимации на Mixamo (In Place, FBX for Unity) и положите .fbx туда же.";
+
+                if (interactive)
+                    EditorUtility.DisplayDialog("Atagi · Анимации", message, "Понятно");
+                else
+                    Debug.LogWarning("[Atagi] " + message);
 
                 return null;
             }
@@ -339,11 +354,90 @@ namespace Atagi.Game.EditorTools
             for (int i = 0; i < colliders.Length; i++)
                 Object.DestroyImmediate(colliders[i]);
 
+            ApplyBodyMaterial(instance);
+
             EnsureFolder(CharacterOutputFolder);
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, CharacterPrefabPath);
             Object.DestroyImmediate(instance);
 
             return CharacterPrefabPath;
+        }
+
+        /// <summary>
+        /// Если у модели нет текстур (частый случай у FBX с внешними .png/.tga),
+        /// ставим единый «рыжий» материал — без розовых и серых «болванок».
+        /// </summary>
+        private static void ApplyBodyMaterial(GameObject instance)
+        {
+            Material body = CreateBodyMaterial();
+
+            if (body == null)
+                return;
+
+            var renderers = instance.GetComponentsInChildren<Renderer>(true);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Material[] materials = renderers[i].sharedMaterials;
+                bool needsBody = materials.Length == 0;
+
+                for (int m = 0; m < materials.Length && !needsBody; m++)
+                {
+                    if (materials[m] == null || materials[m].mainTexture == null)
+                        needsBody = true;
+                }
+
+                if (!needsBody)
+                    continue;
+
+                int count = Mathf.Max(1, materials.Length);
+                var replacement = new Material[count];
+
+                for (int m = 0; m < count; m++)
+                    replacement[m] = body;
+
+                renderers[i].sharedMaterials = replacement;
+            }
+        }
+
+        private static Material CreateBodyMaterial()
+        {
+            string path = CharacterOutputFolder + "/M_Ryzhik_Body.mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+
+            if (existing != null)
+                return existing;
+
+            var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            Shader shader = pipeline != null
+                ? Shader.Find("Universal Render Pipeline/Lit")
+                : Shader.Find("Standard");
+
+            if (shader == null)
+                shader = Shader.Find("Standard");
+
+            if (shader == null)
+                shader = Shader.Find("Sprites/Default");
+
+            if (shader == null)
+                return null;
+
+            var material = new Material(shader) { name = "M_Ryzhik_Body" };
+            var color = new Color(0.76f, 0.49f, 0.32f, 1f);
+
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+            else if (material.HasProperty("_Color"))
+                material.SetColor("_Color", color);
+
+            if (material.HasProperty("_Glossiness"))
+                material.SetFloat("_Glossiness", 0.14f);
+
+            if (material.HasProperty("_Smoothness"))
+                material.SetFloat("_Smoothness", 0.14f);
+
+            AssetDatabase.CreateAsset(material, path);
+            return material;
         }
 
         // =====================================================================

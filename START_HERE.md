@@ -29,7 +29,9 @@
 
 ✅ Признак успеха: открылась сцена, в центре перрон, внизу в окне `Console` синяя строка `Сцена собрана: Assets/Atagi/Scenes/Bootstrap.unity`.
 
-🎭 Персонаж и вокзал из настоящих моделей: **`docs/ASSET_IMPORT_PLAYBOOK.md`** (15 минут: Mixamo + CC0-модули, дальше меню `Atagi → 2` и `Atagi → 3`).
+🎭 **Модель «Рыжика» уже в проекте** (`Assets/Atagi/Art/Characters/Ryzhik`: Manplayer.fbx + Idle/Run/Jump).
+Меню `Atagi → 1` соберёт из неё Animator и префаб автоматически.
+Модули вокзала (перрон, здание, пути, лавки, фонари) — по `docs/ASSET_IMPORT_PLAYBOOK.md` (5 минут, CC0), затем `Atagi → 3` → `Atagi → 1`.
 
 ---
 

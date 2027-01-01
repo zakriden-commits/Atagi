@@ -239,6 +239,10 @@ namespace Atagi.Game.Character
             animator.SetFloat(_speedHash, Speed01, 0.08f, Time.deltaTime);
             animator.SetBool(_groundedHash, IsGrounded);
             animator.SetFloat(_motionSpeedHash, Mathf.Max(0.35f, Speed01), 0.08f, Time.deltaTime);
+
+            // Компенсация скорости проигрывания: если в наборе нет отдельного клипа шага,
+            // беговой клип замедляется на малой скорости — ноги перестают «скользить».
+            animator.speed = Mathf.Lerp(0.62f, 1.05f, Speed01);
         }
 
         private void RaiseJumped()
