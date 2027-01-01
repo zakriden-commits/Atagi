@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -168,8 +169,13 @@ namespace Atagi.Game.EditorTools
             }
 
             bool ok = string.IsNullOrEmpty(_request.error) && File.Exists(_tempPath) && new FileInfo(_tempPath).Length > 0;
-
             string error = _request.error;
+
+            if (ok && !LooksValid(_current, _tempPath))
+            {
+                ok = false;
+                error = "пришёл не тот файл (Google вернул страницу вместо данных)";
+            }
             _request.Dispose();
             _request = null;
 
@@ -196,6 +202,45 @@ namespace Atagi.Game.EditorTools
 
             Cleanup();
             StartNext();
+        }
+
+        /// <summary>
+        /// Проверка «магических байтов»: Google Drive иногда отдаёт HTML-страницу
+        /// вместо файла. Без этой проверки битый файл попал бы в проект как модель.
+        /// </summary>
+        private static bool LooksValid(Entry entry, string path)
+        {
+            try
+            {
+                byte[] head = new byte[24];
+
+                using (FileStream stream = File.OpenRead(path))
+                {
+                    int read = stream.Read(head, 0, head.Length);
+
+                    if (read < 8)
+                        return false;
+
+                    if (entry.Kind == Kind.ZipModels)
+                        return head[0] == 'P' && head[1] == 'K';
+
+                    if (entry.Kind == Kind.Texture)
+                    {
+                        if (head[0] == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G')
+                            return true;
+
+                        return head[0] == 0xFF && head[1] == 0xD8;
+                    }
+
+                    string ascii = Encoding.ASCII.GetString(head, 0, read);
+
+                    return ascii.StartsWith("Kaydara FBX Binary") || ascii.StartsWith("; FBX");
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void Apply(Entry entry, string tempFile)
