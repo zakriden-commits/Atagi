@@ -7,6 +7,9 @@
   <img src="docs/art/ryzhik_concept.png" alt="Концепт «Рыжика» — стартового скина новичка" width="420">
 </p>
 
+> **Не знаешь, с чего начать?** 👉 [**START_HERE.md**](START_HERE.md) — там всего 3 шага до первого кадра в игре.
+> Вспомогательные `.bat` для Windows: `tools/1-open-unity-project.bat` (открыть проект), `tools/2-build-launcher.bat` (собрать лаунчер).
+
 ---
 
 ## Что внутри
@@ -84,6 +87,8 @@ Atagi/
 │   ├── Assets/servers.json       список серверов (правится без пересборки)
 │   ├── Services/ ViewModels/ Models/ Styles/
 │   └── MainWindow.xaml(.cs)
+├── START_HERE.md                 «начни здесь»: 3 шага, без воды
+├── tools/                        .bat-помощники для Windows (открыть проект, собрать лаунчер)
 ├── UnityProject/
 │   ├── Assets/Atagi/
 │   │   ├── Scripts/Runtime/{Core,Auth,Character,World,UI,Boot}
