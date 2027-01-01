@@ -107,11 +107,11 @@ namespace Atagi.Game.UI
             UiKit.Place(_zoomText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 8f), new Vector2(70f, 16f));
 
             // Подпись локации строго под картой.
-            _locationText = UiKit.CreateText("Location", widget, "«" + locationName + "»", 12, new Color(1f, 1f, 1f, 0.55f), TextAnchor.UpperCenter);
-            UiKit.Place(_locationText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(size, 18f));
+            _locationText = UiKit.CreateText("Location", widget, locationName.ToUpperInvariant(), 14, new Color(1f, 1f, 1f, 0.7f), TextAnchor.LowerCenter);
+            UiKit.Place(_locationText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 7f), new Vector2(size + 60f, 20f));
 
             Minimap.BindUi(viewport, blipRoot, arrowRect, compass, _zoomText, _locationText);
-            Minimap.SetLocationName("«" + locationName + "»");
+            Minimap.SetLocationName(locationName.ToUpperInvariant());
         }
 
         // --- Чип игрока (справа-сверху, компактный) ---------------------------
@@ -205,10 +205,10 @@ namespace Atagi.Game.UI
                 locationName = name;
 
             if (_locationText != null)
-                _locationText.text = "«" + locationName + "»";
+                _locationText.text = locationName.ToUpperInvariant();
 
             if (Minimap != null)
-                Minimap.SetLocationName("«" + locationName + "»");
+                Minimap.SetLocationName(locationName.ToUpperInvariant());
         }
 
         /// <summary>Короткое сообщение сверху по центру.</summary>

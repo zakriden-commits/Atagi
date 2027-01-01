@@ -31,6 +31,7 @@ namespace Atagi.Game.World
         [SerializeField] private bool buildOnAwake = true;
 
         private readonly List<string> _missing = new List<string>();
+        private Dictionary<string, GameObject> _index;
 
         /// <summary>Сколько модулей реально установлено.</summary>
         public int ModulesSpawned { get; private set; }
@@ -60,6 +61,7 @@ namespace Atagi.Game.World
         public void Build()
         {
             ClearChildren();
+            BuildIndex();
 
             ModulesSpawned = 0;
             _missing.Clear();
@@ -120,12 +122,19 @@ namespace Atagi.Game.World
                 layout.Add(new Slot("bin", new Vector3(x, platformOffsetY, 7.2f), 0f));
             }
 
+            // --- Дороги/проезд перед вокзалом (кит Kenney City Kit Roads) ----------
+            for (int i = 0; i < 6; i++)
+            {
+                float z = platformWidth + 6f + i * 8f;
+                layout.Add(new Slot("road", new Vector3(0f, 0f, z), 0f));
+            }
+
             return layout;
         }
 
         private void Spawn(Slot slot)
         {
-            GameObject prefab = Resources.Load<GameObject>(ResourceRoot + "/" + slot.Prefab);
+            GameObject prefab = Resolve(slot.Prefab);
 
             if (prefab == null)
             {
@@ -147,6 +156,67 @@ namespace Atagi.Game.World
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
             ModulesSpawned++;
+        }
+
+        /// <summary>Индекс всех префабов/моделей кита по имени в нижнем регистре.</summary>
+        private void BuildIndex()
+        {
+            _index = new Dictionary<string, GameObject>();
+
+            GameObject[] all = Resources.LoadAll<GameObject>(ResourceRoot);
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] == null)
+                    continue;
+
+                string key = all[i].name.ToLowerInvariant();
+
+                if (!_index.ContainsKey(key))
+                    _index.Add(key, all[i]);
+            }
+        }
+
+        /// <summary>Модуль по роли: сначала точное имя, потом ключевые слова.</summary>
+        private GameObject Resolve(string role)
+        {
+            if (_index == null)
+                BuildIndex();
+
+            GameObject exact;
+
+            if (_index.TryGetValue(role, out exact))
+                return exact;
+
+            string[] keywords = KeywordsFor(role);
+
+            for (int k = 0; k < keywords.Length; k++)
+            {
+                foreach (KeyValuePair<string, GameObject> pair in _index)
+                {
+                    if (pair.Key.Contains(keywords[k]))
+                        return pair.Value;
+                }
+            }
+
+            return null;
+        }
+
+        private static string[] KeywordsFor(string role)
+        {
+            switch (role)
+            {
+                case "platform": return new[] { "platform", "perron", "pavement", "floor" };
+                case "rail": return new[] { "rail", "track", "sleeper", "train" };
+                case "station_building": return new[] { "building", "station", "depot", "hall" };
+                case "canopy": return new[] { "canopy", "roof", "awning", "shelter" };
+                case "sign": return new[] { "sign", "billboard", "panel" };
+                case "bench": return new[] { "bench", "seat" };
+                case "lamp": return new[] { "lamp", "light", "post" };
+                case "bin": return new[] { "bin", "trash", "barrel" };
+                case "road": return new[] { "road", "street", "asphalt", "sidewalk" };
+                default: return new string[0];
+            }
         }
 
         /// <summary>Гарантирует физику: у каждого меша модуля появляется коллайдер.</summary>

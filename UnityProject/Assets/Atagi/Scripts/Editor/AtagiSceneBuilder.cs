@@ -117,6 +117,18 @@ namespace Atagi.Game.EditorTools
         {
             Material snow = CreateMaterial("M_Ground_Snow", new Color(0.82f, 0.86f, 0.93f), 0.05f);
 
+            // Текстура снега (Poly Haven / любая) — кладётся в Assets/Atagi/Resources/Atagi/Textures,
+            // подхватывается по слову «snow» в имени файла.
+            Texture2D snowTexture = FindTexture("snow");
+
+            if (snowTexture != null)
+            {
+                snow.mainTexture = snowTexture;
+                snow.mainTextureScale = new Vector2(48f, 48f);
+                EditorUtility.SetDirty(snow);
+                Debug.Log("[Atagi] Текстура снега: " + snowTexture.name);
+            }
+
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground_Plane_1200m";
             ground.transform.position = Vector3.zero;
@@ -418,6 +430,20 @@ namespace Atagi.Game.EditorTools
         /// Выбирает шейдер под активный пайплайн: URP Lit, если URP назначен в Graphics Settings,
         /// иначе Standard. Так материалы не становятся «розовыми» ни в одном из режимов.
         /// </summary>
+        /// <summary>Первая текстура в Resources/Atagi/Textures, в имени которой есть ключевое слово.</summary>
+        public static Texture2D FindTexture(string keyword)
+        {
+            Texture2D[] textures = Resources.LoadAll<Texture2D>("Atagi/Textures");
+
+            for (int i = 0; i < textures.Length; i++)
+            {
+                if (textures[i] != null && textures[i].name.ToLowerInvariant().Contains(keyword))
+                    return textures[i];
+            }
+
+            return null;
+        }
+
         private static Shader LitShader()
         {
             bool urpActive = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;

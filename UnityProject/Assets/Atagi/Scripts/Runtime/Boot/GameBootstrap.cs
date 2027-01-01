@@ -36,6 +36,9 @@ namespace Atagi.Game.Boot
         private AuthFlowController _authFlow;
         private LaunchArguments _launch;
         private bool _authenticated;
+        private ScreenFader _fader;
+        private string _nickname;
+        private string _chosenSkin = "Ryzhik";
 
         private void Awake()
         {
@@ -66,7 +69,33 @@ namespace Atagi.Game.Boot
                 : new JsonAccountRepository(AtagiPaths.AccountsFile);
 
             _authService = new AuthService(repository);
-            _authFlow = AuthFlowController.Create(_authService, nickname, OnAuthenticated);
+            _nickname = nickname;
+
+            // Стартовая заставка: сначала чёрный экран, затем — выбор персонажа.
+            _fader = ScreenFader.Create();
+            _fader.SetAlpha(1f);
+            ShowCharacterSelect();
+        }
+
+        private void ShowCharacterSelect()
+        {
+            CharacterSelectScreen.Create(_nickname, OnCharacterChosen);
+            _fader.FadeIn(0.6f);
+        }
+
+        private void OnCharacterChosen(string skinId)
+        {
+            if (!string.IsNullOrEmpty(skinId))
+                _chosenSkin = skinId;
+
+            SessionContext.MarkAuthenticated(_chosenSkin);
+
+            // «Потухание»: экран гаснет, затем вступит окно пароля.
+            _fader.FadeOut(0.45f, () =>
+            {
+                _authFlow = AuthFlowController.Create(_authService, _nickname, OnAuthenticated);
+                _fader.FadeIn(0.4f);
+            });
         }
 
         private void ResolveSceneReferences()
@@ -136,7 +165,7 @@ namespace Atagi.Game.Boot
                 : SessionContext.Nickname;
 
             SessionContext.Begin(nickname, SessionContext.ServerName);
-            SessionContext.MarkAuthenticated(account != null ? account.skinId : null);
+            SessionContext.MarkAuthenticated(_chosenSkin);
 
             GameObject player = playerSpawner != null ? playerSpawner.Spawn(nickname) : null;
 
@@ -172,7 +201,10 @@ namespace Atagi.Game.Boot
                 hud.Toast("Добро пожаловать на станцию «" + stationName + "», " + nickname + "!", 4.5f);
             }
 
-            AtagiLog.Info("Игрок в мире: " + nickname + " · скин «Рыжик» · станция «" + stationName + "»");
+            if (_fader != null)
+                _fader.FadeIn(0.9f);
+
+            AtagiLog.Info("Игрок в мире: " + nickname + " · скин «" + _chosenSkin + "» · станция «" + stationName + "»");
         }
 
         private void OnDestroy()

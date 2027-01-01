@@ -1,5 +1,6 @@
-using System.Collections.Generic;
+using System.Collections;
 using System.IO;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -12,15 +13,14 @@ using UnityEngine;
 namespace Atagi.Game.EditorTools
 {
     /// <summary>
-    /// Импорт настоящих ассетов: Humanoid-модель «Рыжика», Animator с BlendTree
-    /// (Idle → Walk → Run + Jump) и модульный кит вокзала.
+    /// Пайплайн ассетов: модель «Рыжика» (Humanoid/Generic), Animator с BlendTree
+    /// Idle → Walk → Run + Jump/Fall, префаб в Resources и проверка кита вокзала.
     ///
-    /// Меню:
-    ///   Atagi → 2. «Рыжик»: модель + анимации   (FBX → Humanoid → Animator → префаб в Resources)
-    ///   Atagi → 3. Кит вокзала: проверить/подготовить
-    ///   Atagi → 4. TMP: импорт Essentials и переключение нейм-плейтов
+    /// Понимает файлы Mixamo как есть: роли клипов определяются по ИМЕНИ ФАЙЛА
+    /// («Standing Idle.fbx», «Running.fbx», «Jump.fbx»), потому что внутри Mixamo
+    /// клип всегда называется «mixamo.com».
     ///
-    /// Куда класть файлы — docs/ASSET_IMPORT_PLAYBOOK.md.
+    /// Меню: Atagi → 2 (модель), 3 (кит вокзала), 4 (TMP).
     /// </summary>
     public static class AtagiArtSetup
     {
@@ -30,9 +30,9 @@ namespace Atagi.Game.EditorTools
         public const string ControllerPath = CharacterOutputFolder + "/RyzhikController.controller";
         public const string StationFolder = "Assets/Atagi/Resources/Atagi/Station";
 
-        private static readonly string[] StationModules =
+        private static readonly string[] StationRoles =
         {
-            "platform", "canopy", "rail", "station_building", "sign", "bench", "lamp", "bin"
+            "platform", "rail", "station_building", "canopy", "sign", "bench", "lamp", "bin", "road"
         };
 
         // =====================================================================
@@ -45,7 +45,7 @@ namespace Atagi.Game.EditorTools
         }
 
         /// <summary>
-        /// Полный пайплайн «FBX → Humanoid → Animator → префаб в Resources».
+        /// FBX → Humanoid → Animator → префаб в Resources.
         /// Вызывается из меню 2 и автоматически из меню 1, если префаба ещё нет.
         /// </summary>
         public static bool EnsureRyzhikPrefab(bool interactive)
@@ -60,7 +60,7 @@ namespace Atagi.Game.EditorTools
             if (string.IsNullOrEmpty(bodyPath))
             {
                 string message = "Не нашёл FBX-модель в папке:\n" + CharacterSourceFolder +
-                                 "\n\nПоложите .fbx туда же и запустите меню снова.";
+                                 "\n\nПоложите туда файлы Mixamo (персонаж + анимации) и запустите меню снова.";
 
                 if (interactive)
                     EditorUtility.DisplayDialog("Atagi · Рыжик", message, "Понятно");
@@ -70,8 +70,7 @@ namespace Atagi.Game.EditorTools
                 return false;
             }
 
-            // Humanoid нужен и телу, и клипам: только тогда Unity привязывает анимацию
-            // по «мышцам», а не по путям костей (иначе модель просто стоит).
+            // Humanoid нужен и телу, и клипам: тогда Unity привязывает анимацию по «мышцам».
             ConfigureImportForAll(true);
 
             Avatar avatar = LoadAvatar(bodyPath);
@@ -79,15 +78,12 @@ namespace Atagi.Game.EditorTools
 
             if (!humanoid)
             {
-                // Риг не смапился в Humanoid (например, кастомные имена костей).
-                // Переключаем на Generic — но тогда нужны клипы с точно таким же скелетом.
                 ConfigureImportForAll(false);
                 avatar = null;
 
-                Debug.LogWarning("[Atagi] Humanoid-маппинг не удался для " + bodyPath +
-                                 " — модель импортирована как Generic. Анимации из этой же папки всё равно играют " +
-                                 "(это один скелет). Для ретаргета клипов с других моделей нужен Humanoid: " +
-                                 "FBX → Rig → Humanoid → Auto Map.");
+                Debug.LogWarning("[Atagi] Humanoid-маппинг не удался — импорт переключён на Generic.\n" +
+                                 "Если персонаж стоит неподвижно: FBX → Rig → Animation Type = Humanoid → " +
+                                 "Avatar Definition = Create From This Model → Apply.");
             }
 
             Dictionary<string, AnimationClip> clips = CollectClips(CharacterSourceFolder);
@@ -96,13 +92,18 @@ namespace Atagi.Game.EditorTools
             AnimationClip walk;
             AnimationClip run;
             AnimationClip jump;
+            AnimationClip fall;
 
             clips.TryGetValue("idle", out idle);
             clips.TryGetValue("walk", out walk);
             clips.TryGetValue("run", out run);
             clips.TryGetValue("jump", out jump);
+            clips.TryGetValue("fall", out fall);
 
-            AnimatorController controller = BuildController(idle, walk, run, jump, interactive);
+            if (jump == null)
+                jump = fall;
+
+            AnimatorController controller = BuildController(idle, walk, run, jump, fall, interactive);
 
             if (controller == null)
                 return false;
@@ -114,50 +115,99 @@ namespace Atagi.Game.EditorTools
 
             Debug.Log("<b>[Atagi]</b> «Рыжик» готов: " + CharacterPrefabPath +
                       "\nРиг: " + (humanoid ? "Humanoid" : "Generic (Humanoid не смапился)") +
-                      "\nКлипы — idle: " + (idle != null ? idle.name : "НЕТ") +
-                      ", walk: " + (walk != null ? walk.name : "НЕТ") +
-                      ", run: " + (run != null ? run.name : "НЕТ") +
-                      ", jump: " + (jump != null ? jump.name : "НЕТ"));
+                      "\nКлипы — idle: " + ClipName(idle) + ", walk: " + ClipName(walk) +
+                      ", run: " + ClipName(run) + ", jump: " + ClipName(jump) + ", fall: " + ClipName(fall));
+
+            if (walk == null && run != null)
+                Debug.LogWarning("[Atagi] Нет клипа ходьбы (walk) — на малой скорости используется бег. " +
+                                 "Скачайте в Mixamo «Walking» и запустите меню 2 снова.");
 
             return true;
         }
 
+        private static string ClipName(AnimationClip clip)
+        {
+            return clip != null ? clip.name : "НЕТ";
+        }
+
         private static string FindBodyModel(string folder)
         {
-            if (!AssetDatabase.IsValidFolder(folder))
+            var models = ListModels(folder);
+
+            if (models.Count == 0)
                 return null;
 
+            // 1) модель в T-позе, 2) что-то с idle, 3) первый файл.
+            for (int i = 0; i < models.Count; i++)
+            {
+                if (RoleOf(models[i]) == "body")
+                    return models[i];
+            }
+
+            for (int i = 0; i < models.Count; i++)
+            {
+                if (RoleOf(models[i]) == "idle")
+                    return models[i];
+            }
+
+            return models[0];
+        }
+
+        private static List<string> ListModels(string folder)
+        {
+            var result = new List<string>();
+
+            if (!AssetDatabase.IsValidFolder(folder))
+                return result;
+
             string[] guids = AssetDatabase.FindAssets("t:Model", new[] { folder });
-            var candidates = new List<string>();
 
             for (int i = 0; i < guids.Length; i++)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guids[i]);
 
-                if (!path.ToLowerInvariant().EndsWith(".fbx"))
-                    continue;
-
-                // Mixamo кладёт анимации в отдельные файлы с «@» в имени — тело без него.
-                if (Path.GetFileNameWithoutExtension(path).Contains("@"))
-                    continue;
-
-                candidates.Add(path);
+                if (path.ToLowerInvariant().EndsWith(".fbx"))
+                    result.Add(path);
             }
 
-            if (candidates.Count == 0)
-            {
-                for (int i = 0; i < guids.Length; i++)
-                {
-                    string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+            result.Sort();
 
-                    if (path.ToLowerInvariant().EndsWith(".fbx"))
-                        candidates.Add(path);
-                }
-            }
+            return result;
+        }
 
-            candidates.Sort();
+        /// <summary>Роль файла по имени (Mixamo: внутрь FBX клип называется «mixamo.com»).</summary>
+        private static string RoleOf(string assetPath)
+        {
+            string name = Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
 
-            return candidates.Count > 0 ? candidates[0] : null;
+            if (name.Contains("idle"))
+                return "idle";
+
+            if (name.Contains("walk"))
+                return "walk";
+
+            if (name.Contains("run") || name.Contains("jog") || name.Contains("sprint"))
+                return "run";
+
+            if (name.Contains("fall") || name.Contains("air"))
+                return "fall";
+
+            if (name.Contains("jump"))
+                return "jump";
+
+            if (name.Contains("body") || name.Contains("ryzhik") || name.Contains("character") ||
+                name.Contains("tpose") || name.Contains("t-pose"))
+                return "body";
+
+            return "other";
+        }
+
+        private static void ConfigureImportForAll(bool humanoid)
+        {
+            var models = ListModels(CharacterSourceFolder);
+
+            for (int i = 0; i < models.Count; i++)
+                ConfigureImport(models[i], humanoid);
         }
 
         private static void ConfigureImport(string path, bool humanoid)
@@ -184,25 +234,14 @@ namespace Atagi.Game.EditorTools
                 dirty = true;
             }
 
+            if (!importer.importAnimation)
+            {
+                importer.importAnimation = true;
+                dirty = true;
+            }
+
             if (dirty)
                 importer.SaveAndReimport();
-        }
-
-        /// <summary>Приводит к одному типу рига ВСЕ FBX в папке персонажа (тело + клипы).</summary>
-        private static void ConfigureImportForAll(bool humanoid)
-        {
-            if (!AssetDatabase.IsValidFolder(CharacterSourceFolder))
-                return;
-
-            string[] guids = AssetDatabase.FindAssets("t:Model", new[] { CharacterSourceFolder });
-
-            for (int i = 0; i < guids.Length; i++)
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
-
-                if (path.ToLowerInvariant().EndsWith(".fbx"))
-                    ConfigureImport(path, humanoid);
-            }
         }
 
         private static Avatar LoadAvatar(string modelPath)
@@ -220,24 +259,17 @@ namespace Atagi.Game.EditorTools
             return null;
         }
 
-        /// <summary>Собирает клипы по всем FBX папки и раскладывает по ролям.</summary>
+        /// <summary>Раскладывает клипы по ролям: сначала по имени файла, затем по имени клипа.</summary>
         private static Dictionary<string, AnimationClip> CollectClips(string folder)
         {
             var result = new Dictionary<string, AnimationClip>();
+            var models = ListModels(folder);
 
-            if (!AssetDatabase.IsValidFolder(folder))
-                return result;
-
-            string[] guids = AssetDatabase.FindAssets("t:Model", new[] { folder });
-
-            for (int i = 0; i < guids.Length; i++)
+            for (int i = 0; i < models.Count; i++)
             {
-                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
-
-                if (!path.ToLowerInvariant().EndsWith(".fbx"))
-                    continue;
-
-                Object[] assets = AssetDatabase.LoadAllAssetsAtPath(path);
+                string role = RoleOf(models[i]);
+                Object[] assets = AssetDatabase.LoadAllAssetsAtPath(models[i]);
+                AnimationClip firstClip = null;
 
                 for (int a = 0; a < assets.Length; a++)
                 {
@@ -246,22 +278,18 @@ namespace Atagi.Game.EditorTools
                     if (clip == null || clip.name.StartsWith("__preview__"))
                         continue;
 
-                    string id = clip.name.ToLowerInvariant();
+                    if (firstClip == null)
+                        firstClip = clip;
 
-                    if (!result.ContainsKey("idle") && id.Contains("idle") && !id.Contains("idle_"))
-                        result["idle"] = clip;
-                    else if (!result.ContainsKey("idle") && id.Contains("idle"))
-                        result["idle"] = clip;
+                    // Роль по имени файла имеет приоритет (Mixamo), иначе — по имени клипа.
+                    string byClip = RoleOf(clip.name);
 
-                    if (!result.ContainsKey("walk") && id.Contains("walk"))
-                        result["walk"] = clip;
-
-                    if (!result.ContainsKey("run") && (id.Contains("run") || id.Contains("jog") || id.Contains("sprint")))
-                        result["run"] = clip;
-
-                    if (!result.ContainsKey("jump") && (id.Contains("jump") || id.Contains("fall") || id.Contains("air")))
-                        result["jump"] = clip;
+                    if (!result.ContainsKey(byClip) && byClip != "other")
+                        result[byClip] = clip;
                 }
+
+                if (firstClip != null && role != "other" && role != "body" && !result.ContainsKey(role))
+                    result[role] = firstClip;
             }
 
             if (!result.ContainsKey("walk") && result.ContainsKey("run"))
@@ -270,13 +298,14 @@ namespace Atagi.Game.EditorTools
             return result;
         }
 
-        /// <summary>Animator Controller: BlendTree Idle/Walk/Run по параметру Speed + состояние Jump.</summary>
-        private static AnimatorController BuildController(AnimationClip idle, AnimationClip walk, AnimationClip run, AnimationClip jump, bool interactive)
+        /// <summary>BlendTree Idle/Walk/Run по параметру Speed + состояния Jump и Fall.</summary>
+        private static AnimatorController BuildController(AnimationClip idle, AnimationClip walk, AnimationClip run,
+            AnimationClip jump, AnimationClip fall, bool interactive)
         {
             if (idle == null && walk == null && run == null)
             {
                 string message = "Клипов (idle/walk/run) не найдено в " + CharacterSourceFolder +
-                                 "\nСкачайте анимации на Mixamo (In Place, FBX for Unity) и положите .fbx туда же.";
+                                 "\nПоложите туда FBX из Mixamo: Standing Idle, Walking, Running, Jump.";
 
                 if (interactive)
                     EditorUtility.DisplayDialog("Atagi · Анимации", message, "Понятно");
@@ -298,7 +327,6 @@ namespace Atagi.Game.EditorTools
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
             AnimatorState locomotion = machine.AddState("Locomotion");
-            locomotion.speed = 1f;
 
             var tree = new BlendTree
             {
@@ -310,15 +338,11 @@ namespace Atagi.Game.EditorTools
 
             AssetDatabase.AddObjectToAsset(tree, controller);
 
-            // Пороги под скорости PlayerMotor: Speed01 = PlanarSpeed / runSpeed.
-            // walk 2.0 м/с при runSpeed 4.6 → 0.43; бег → 1.0.
-            float walkThreshold = 0.43f;
-
             if (idle != null)
                 tree.AddChild(idle, 0f);
 
             if (walk != null)
-                tree.AddChild(walk, walkThreshold);
+                tree.AddChild(walk, 0.43f);
 
             if (run != null)
                 tree.AddChild(run, 1f);
@@ -340,6 +364,24 @@ namespace Atagi.Game.EditorTools
                 back.hasExitTime = false;
                 back.duration = 0.12f;
                 back.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
+
+                AnimatorState fallState = null;
+
+                if (fall != null)
+                {
+                    fallState = machine.AddState("Fall");
+                    fallState.motion = fall;
+
+                    AnimatorStateTransition toFall = jumpState.AddTransition(fallState);
+                    toFall.hasExitTime = true;
+                    toFall.exitTime = 0.7f;
+                    toFall.duration = 0.1f;
+
+                    AnimatorStateTransition fallToGround = fallState.AddTransition(locomotion);
+                    fallToGround.hasExitTime = false;
+                    fallToGround.duration = 0.12f;
+                    fallToGround.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
+                }
             }
 
             EditorUtility.SetDirty(controller);
@@ -376,15 +418,15 @@ namespace Atagi.Game.EditorTools
             ApplyBodyMaterial(instance);
 
             EnsureFolder(CharacterOutputFolder);
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, CharacterPrefabPath);
+            PrefabUtility.SaveAsPrefabAsset(instance, CharacterPrefabPath);
             Object.DestroyImmediate(instance);
 
             return CharacterPrefabPath;
         }
 
         /// <summary>
-        /// Если у модели нет текстур (частый случай у FBX с внешними .png/.tga),
-        /// ставим единый «рыжий» материал — без розовых и серых «болванок».
+        /// Если у модели нет текстур (FBX с внешними .png), ставим зимний материал —
+        /// без «розовых» и «голых» болванок.
         /// </summary>
         private static void ApplyBodyMaterial(GameObject instance)
         {
@@ -442,7 +484,7 @@ namespace Atagi.Game.EditorTools
                 return null;
 
             var material = new Material(shader) { name = "M_Ryzhik_Body" };
-            var color = new Color(0.26f, 0.31f, 0.40f, 1f);   // тёмно-синяя зимняя куртка, не «кожа»
+            var color = new Color(0.26f, 0.31f, 0.40f, 1f); // тёмно-синяя зимняя куртка
 
             if (material.HasProperty("_BaseColor"))
                 material.SetColor("_BaseColor", color);
@@ -470,19 +512,12 @@ namespace Atagi.Game.EditorTools
             var present = new List<string>();
             var missing = new List<string>();
 
-            for (int i = 0; i < StationModules.Length; i++)
+            for (int i = 0; i < StationRoles.Length; i++)
             {
-                string name = StationModules[i];
-                string path = StationFolder + "/" + name + ".prefab";
-                string modelPath = StationFolder + "/" + name + ".fbx";
-
-                bool exists = File.Exists(path) || File.Exists(modelPath) ||
-                              AssetDatabase.LoadAssetAtPath<GameObject>(StationFolder + "/" + name) != null;
-
-                if (exists)
-                    present.Add(name);
+                if (FindModuleAsset(StationRoles[i]) != null)
+                    present.Add(StationRoles[i]);
                 else
-                    missing.Add(name);
+                    missing.Add(StationRoles[i]);
             }
 
             MakeModelsReadable(StationFolder);
@@ -490,15 +525,66 @@ namespace Atagi.Game.EditorTools
             string report = "Папка кита: " + StationFolder +
                             "\n\nЕсть: " + (present.Count > 0 ? string.Join(", ", present.ToArray()) : "—") +
                             "\nНе хватает: " + (missing.Count > 0 ? string.Join(", ", missing.ToArray()) : "—") +
-                            "\n\nИмена файлов должны совпадать: " + string.Join(", ", StationModules) +
-                            "\n(FBX кладётся прямо сюда, префаб не обязателен.)" +
+                            "\n\nИмена файлов не важны — модуль находится по ключевому слову " +
+                            "(platform/rail/building/bench/lamp/bin/sign/canopy/road)." +
                             "\n\nИсточники CC0 — docs/ASSET_IMPORT_PLAYBOOK.md.";
 
             EditorUtility.DisplayDialog("Atagi · Вокзал", report, "Ок");
-            Debug.Log("[Atagi] Кит вокзала: есть " + present.Count + " из " + StationModules.Length);
+            Debug.Log("[Atagi] Кит вокзала: есть " + present.Count + " из " + StationRoles.Length +
+                      (missing.Count > 0 ? " · нет: " + string.Join(", ", missing.ToArray()) : string.Empty));
         }
 
-        /// <summary>MeshCollider работает только с читаемыми мешами — включаем Read/Write у моделей кита.</summary>
+        /// <summary>Публичный поиск модуля по роли (используется генератором сцены и StationKit).</summary>
+        public static string FindModuleAsset(string role)
+        {
+            if (!AssetDatabase.IsValidFolder(StationFolder))
+                return null;
+
+            string[] guids = AssetDatabase.FindAssets("t:GameObject", new[] { StationFolder });
+
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+
+                if (name == role)
+                    return path;
+            }
+
+            string[] keywords = KeywordsFor(role);
+
+            for (int k = 0; k < keywords.Length; k++)
+            {
+                for (int i = 0; i < guids.Length; i++)
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                    string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+
+                    if (name.Contains(keywords[k]))
+                        return path;
+                }
+            }
+
+            return null;
+        }
+
+        private static string[] KeywordsFor(string role)
+        {
+            switch (role)
+            {
+                case "platform": return new[] { "platform", "perron", "pavement", "floor" };
+                case "rail": return new[] { "rail", "track", "sleeper", "train" };
+                case "station_building": return new[] { "building", "station", "depot", "hall" };
+                case "canopy": return new[] { "canopy", "roof", "awning", "shelter" };
+                case "sign": return new[] { "sign", "billboard", "panel" };
+                case "bench": return new[] { "bench", "seat", "furniture" };
+                case "lamp": return new[] { "lamp", "light", "post" };
+                case "bin": return new[] { "bin", "trash", "barrel" };
+                case "road": return new[] { "road", "street", "asphalt", "sidewalk" };
+                default: return new string[0];
+            }
+        }
+
         private static void MakeModelsReadable(string folder)
         {
             if (!AssetDatabase.IsValidFolder(folder))
@@ -546,7 +632,7 @@ namespace Atagi.Game.EditorTools
             }
             else if (!essentialsPresent)
             {
-                Debug.LogWarning("[Atagi] Не нашёл TMP Essentials в пакете. Импортируйте вручную: Window → TextMeshPro → Import TMP Essential Resources.");
+                Debug.LogWarning("[Atagi] TMP Essentials не найдены. Импорт: Window → TextMeshPro → Import TMP Essential Resources.");
             }
 
             bool enabledNow = ToggleDefine("ATAGI_TMP");
@@ -557,12 +643,11 @@ namespace Atagi.Game.EditorTools
                     ? "TMP Essentials: ок\n"
                     : "TMP Essentials: не найдены — импортируйте вручную\n") +
                 "\nНейм-плейты TMP: " + (enabledNow ? "ВКЛЮЧЕНЫ" : "ВЫКЛЮЧЕНЫ") +
-                "\n\nUnity перезагрузит скрипты. Если появятся красные ошибки — запустите это меню ещё раз, " +
+                "\n\nUnity перезагрузит скрипты. Если появятся красные ошибки — запустите меню снова, " +
                 "чтобы вернуть обычные 3D-надписи.",
                 "Ок");
         }
 
-        /// <summary>Переключает define ATAGI_TMP. Возвращает новое состояние (true = включён).</summary>
         private static bool ToggleDefine(string define)
         {
             var target = UnityEditor.Build.NamedBuildTarget.Standalone;
@@ -581,9 +666,6 @@ namespace Atagi.Game.EditorTools
             return !enabled;
         }
 
-        // =====================================================================
-        //  Утилиты
-        // =====================================================================
         private static void EnsureFolder(string path)
         {
             if (AssetDatabase.IsValidFolder(path))
