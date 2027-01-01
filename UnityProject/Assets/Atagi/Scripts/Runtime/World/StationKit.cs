@@ -6,30 +6,29 @@ using UnityEngine;
 namespace Atagi.Game.World
 {
     /// <summary>
-    /// Вокзал «Амбулаторная» из МОДУЛЬНЫХ ассетов (Kenney City Kit / Roads, Quaternius, Poly Pizza).
+    /// Вокзал «Амбулаторная» из МОДУЛЬНЫХ ассетов (Kenney City Kit, Quaternius, Poly Pizza).
     ///
-    /// Главное отличие от первой версии: модули не «ставятся на глаз по центру пивота»,
-    /// а измеряются по реальным габаритам (Bounds) и:
-    ///  • перрон замащивается сеткой плиток ровно по размеру модуля;
-    ///  • каждый объект прижимается низом к поверхности перрона (ничего не висит и не тонет);
-    ///  • здание, навес на колоннах, фонари, лавки и вывеска собираются вокруг точки спавна;
-    ///  • на все модули вешается единая палитра кита (colormap), поэтому они не серые.
+    /// Ключевое: роль модуля определяется не только по имени файла, но и по ГЕОМЕТРИИ.
+    /// Если в ките нет файла «building», вокзалом станет самый высокий модуль, перроном —
+    /// самый плоский и широкий, колоннами — самые тонкие и высокие. Поэтому вокзал
+    /// собирается из любого набора моделей, а не превращается в пустую плиту.
     ///
-    /// Если кита нет — ставится только перрон-плита (с предупреждением), никаких зданий из кубов.
+    /// Каждый модуль меряется по реальным габаритам (Bounds), прижимается низом к земле,
+    /// мастится сеткой нужного размера, получает коллайдер и единую палитру кита (colormap).
     /// </summary>
     public sealed class StationKit : MonoBehaviour
     {
         public const string ResourceRoot = "Atagi/Station";
 
         [Header("Перрон")]
-        [SerializeField] private float platformLength = 96f;
-        [SerializeField] private float platformWidth = 22f;
+        [SerializeField] private float platformLength = 64f;
+        [SerializeField] private float platformWidth = 16f;
         [SerializeField] private float platformOffsetY = 0.22f;
 
         [Header("Что ставим")]
         [SerializeField] private int buildingCount = 3;
-        [SerializeField] private int benchCount = 6;
-        [SerializeField] private int lampCount = 8;
+        [SerializeField] private int benchCount = 5;
+        [SerializeField] private int lampCount = 7;
         [SerializeField] private bool buildOnAwake = true;
 
         [Header("Вид")]
@@ -39,6 +38,7 @@ namespace Atagi.Game.World
 
         private readonly List<string> _missing = new List<string>();
         private Dictionary<string, GameObject> _index;
+        private List<KitModule> _modules;
         private Material _palette;
 
         /// <summary>Сколько объектов реально установлено.</summary>
@@ -55,6 +55,25 @@ namespace Atagi.Game.World
         /// <summary>Здание вокзала (метка на миникарте).</summary>
         public Vector3 BuildingCenter { get { return transform.position + new Vector3(0f, 0f, platformWidth * 0.62f); } }
 
+        /// <summary>Модуль кита с измеренными габаритами.</summary>
+        private sealed class KitModule
+        {
+            public GameObject Prefab;
+            public string Name;
+            public Vector3 Size;
+
+            public float Area { get { return Size.x * Size.z; } }
+            public float Footprint { get { return Mathf.Min(Size.x, Size.z); } }
+
+            public string Label
+            {
+                get
+                {
+                    return Name + " (" + Size.x.ToString("0.0") + "×" + Size.y.ToString("0.0") + "×" + Size.z.ToString("0.0") + ")";
+                }
+            }
+        }
+
         private void Awake()
         {
             if (buildOnAwake)
@@ -66,34 +85,143 @@ namespace Atagi.Game.World
         {
             ClearChildren();
             BuildIndex();
+            BuildModuleList();
 
             ModulesSpawned = 0;
             _missing.Clear();
             _palette = useKitPalette ? FindPaletteMaterial() : null;
 
-            if (_index.Count == 0)
+            if (_modules.Count == 0)
             {
                 BuildFallbackPlatform();
-                AtagiLog.Warn("[Atagi] Кит вокзала не найден в Resources/" + ResourceRoot +
-                              ". Нажмите Atagi → 0.2 (скачать вокзал) и Atagi → 3, затем Atagi → 1.");
+                AtagiLog.Warn("[Atagi] Кит вокзала пуст: в Resources/" + ResourceRoot + " нет моделей. " +
+                              "Нажмите Atagi → 0.2, затем Atagi → 1.");
                 return;
             }
 
             ReportKitContents();
 
-            BuildGround();
-            BuildRails();
-            BuildStationBuilding();
-            BuildCanopy();
-            BuildFurniture();
+            var used = new List<string>();
+
+            KitModule building = Choose("station_building", used,
+                m => m.Size.y >= 2.8f,
+                m => m.Size.y * Mathf.Max(1f, m.Area));
+
+            KitModule ground = Choose("ground", used,
+                m => m.Size.y <= 1.8f && m.Area >= 4f,
+                m => m.Area);
+
+            KitModule column = Choose("column", used,
+                m => m.Size.y >= 2.2f && m.Footprint <= 1.4f,
+                m => m.Size.y);
+
+            KitModule roof = Choose("canopy", used,
+                m => m.Size.y <= 1.8f && m.Area >= 6f,
+                m => m.Area);
+
+            KitModule bench = Choose("bench", used,
+                m => m.Size.y >= 0.25f && m.Size.y <= 1.9f && m.Area >= 1.2f && m.Area <= 20f,
+                m => m.Area);
+
+            KitModule lamp = Choose("lamp", used,
+                m => m.Size.y >= 2.2f && Mathf.Max(m.Size.x, m.Size.z) <= 1.6f,
+                m => m.Size.y);
+
+            // Пути — только настоящий модуль пути (по имени): плитка/лавка вместо рельсов смотрится плохо.
+            KitModule rail = Choose("rail", used, m => false, m => 0f);
+
+            AtagiLog.Info("[Atagi] Кит вокзала: здание=" + Label(building) + ", перрон=" + Label(ground) +
+                          ", колонна=" + Label(column) + ", навес=" + Label(roof) +
+                          ", лавка=" + Label(bench) + ", фонарь=" + Label(lamp) + ", путь=" + Label(rail));
+
+            BuildGround(ground);
+
+            if (ground == null)
+                BuildFallbackPlatform();
+
+            if (rail != null)
+                BuildRails(rail);
+
+            BuildStationBuilding(building);
+            BuildCanopy(column, roof);
+            BuildFurniture(bench, lamp);
 
             if (showSign)
                 BuildSign();
 
-            AtagiLog.Info("[Atagi] Вокзал «Амбулаторная»: объектов " + ModulesSpawned +
-                          (_missing.Count > 0
-                              ? ", не найдено: " + string.Join(", ", _missing.ToArray())
-                              : string.Empty));
+            AtagiLog.Info("[Atagi] Вокзал «Амбулаторная» собран: объектов " + ModulesSpawned +
+                          (_missing.Count > 0 ? " · не нашлось ролей: " + string.Join(", ", _missing.ToArray()) : string.Empty));
+        }
+
+        private static string Label(KitModule module)
+        {
+            return module != null ? module.Label : "нет";
+        }
+
+        // --------------------------------------------------------------- выбор
+
+        /// <summary>
+        /// Ищет модуль под роль: сначала по имени файла, затем по геометрии среди не занятых.
+        /// </summary>
+        private KitModule Choose(string role, List<string> used, System.Func<KitModule, bool> fits,
+            System.Func<KitModule, float> score)
+        {
+            GameObject named = ResolveName(role);
+
+            if (named != null)
+            {
+                KitModule byName = Find(named);
+
+                if (byName != null && !used.Contains(byName.Name))
+                {
+                    used.Add(byName.Name);
+                    return byName;
+                }
+            }
+
+            KitModule best = null;
+            float bestScore = float.MinValue;
+
+            for (int i = 0; i < _modules.Count; i++)
+            {
+                KitModule module = _modules[i];
+
+                if (used.Contains(module.Name) || !fits(module))
+                    continue;
+
+                float value = score(module);
+
+                if (value > bestScore)
+                {
+                    bestScore = value;
+                    best = module;
+                }
+            }
+
+            if (best != null)
+            {
+                used.Add(best.Name);
+                return best;
+            }
+
+            if (!_missing.Contains(role))
+                _missing.Add(role);
+
+            return null;
+        }
+
+        private KitModule Find(GameObject prefab)
+        {
+            if (prefab == null)
+                return null;
+
+            for (int i = 0; i < _modules.Count; i++)
+            {
+                if (_modules[i].Prefab == prefab || _modules[i].Name == prefab.name)
+                    return _modules[i];
+            }
+
+            return null;
         }
 
         // ---------------------------------------------------------------- киты
@@ -116,31 +244,50 @@ namespace Atagi.Game.World
             }
         }
 
+        private void BuildModuleList()
+        {
+            _modules = new List<KitModule>();
+
+            foreach (KeyValuePair<string, GameObject> pair in _index)
+            {
+                GameObject prefab = pair.Value;
+
+                if (prefab.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+                    continue;
+
+                if (!Measure(prefab, out Vector3 size))
+                    continue;
+
+                _modules.Add(new KitModule
+                {
+                    Prefab = prefab,
+                    Name = pair.Key,
+                    Size = size
+                });
+            }
+
+            _modules.Sort(delegate(KitModule a, KitModule b) { return b.Area.CompareTo(a.Area); });
+        }
+
         private void ReportKitContents()
         {
-            if (_index.Count == 0)
-                return;
-
-            var names = new List<string>(_index.Keys);
-            names.Sort();
-
-            int limit = Mathf.Min(24, names.Count);
-            var preview = new StringBuilder();
+            var builder = new StringBuilder();
+            int limit = Mathf.Min(20, _modules.Count);
 
             for (int i = 0; i < limit; i++)
             {
                 if (i > 0)
-                    preview.Append(", ");
+                    builder.Append(", ");
 
-                preview.Append(names[i]);
+                builder.Append(_modules[i].Label);
             }
 
-            AtagiLog.Info("[Atagi] Моделей кита: " + names.Count + " → " + preview +
-                          (names.Count > limit ? ", …" : string.Empty));
+            AtagiLog.Info("[Atagi] Модулей кита: " + _modules.Count + " → " + builder +
+                          (_modules.Count > limit ? ", …" : string.Empty));
         }
 
         /// <summary>Модуль по роли: точное имя, затем ключевые слова.</summary>
-        private GameObject Resolve(string role)
+        private GameObject ResolveName(string role)
         {
             if (_index == null)
                 BuildIndex();
@@ -161,54 +308,36 @@ namespace Atagi.Game.World
                 }
             }
 
-            NoteMissing(role);
             return null;
-        }
-
-        private void NoteMissing(string role)
-        {
-            if (!_missing.Contains(role))
-                _missing.Add(role);
         }
 
         private static string[] KeywordsFor(string role)
         {
             switch (role)
             {
-                case "ground": return new[] { "tile", "pavement", "sidewalk", "plaza", "square", "floor", "ground", "road-straight", "road" };
-                case "rail": return new[] { "rail", "track", "sleeper", "train" };
-                case "station_building": return new[] { "building-a", "building-b", "building", "station", "hall", "depot" };
+                case "ground": return new[] { "pavement", "sidewalk", "tile", "plaza", "floor", "road-straight", "road" };
+                case "rail": return new[] { "rail", "track", "sleeper" };
+                case "station_building": return new[] { "building-a", "building-b", "building-small", "building", "station", "hall" };
                 case "canopy": return new[] { "overhang", "awning", "roof", "canopy", "shelter" };
                 case "column": return new[] { "column", "pillar" };
                 case "bench": return new[] { "bench", "seat", "planter" };
-                case "lamp": return new[] { "streetlight", "street-light", "light", "lamp", "lamp-post" };
-                case "bin": return new[] { "bin", "trash", "barrel" };
+                case "lamp": return new[] { "lightpost", "light-post", "streetlight", "light", "lamp" };
                 default: return new string[0];
             }
         }
 
         // ------------------------------------------------------------ перрон
 
-        private void BuildGround()
+        private void BuildGround(KitModule ground)
         {
-            GameObject ground = Resolve("ground");
-
             if (ground == null)
-            {
-                BuildFallbackPlatform();
                 return;
-            }
 
-            float cellX, cellZ;
+            float cellX = Mathf.Max(1.5f, ground.Size.x);
+            float cellZ = Mathf.Max(1.5f, ground.Size.z);
 
-            if (!Measure(ground, out cellX, out cellZ))
-            {
-                cellX = 8f;
-                cellZ = 8f;
-            }
-
-            int countX = Mathf.Clamp(Mathf.CeilToInt(platformLength / cellX), 1, 40);
-            int countZ = Mathf.Clamp(Mathf.CeilToInt(platformWidth / cellZ), 1, 20);
+            int countX = Mathf.Clamp(Mathf.CeilToInt(platformLength / cellX), 1, 48);
+            int countZ = Mathf.Clamp(Mathf.CeilToInt(platformWidth / cellZ), 1, 24);
 
             float startX = -(countX - 1) * cellX * 0.5f;
             float startZ = -(countZ - 1) * cellZ * 0.5f;
@@ -218,77 +347,54 @@ namespace Atagi.Game.World
                 for (int z = 0; z < countZ; z++)
                 {
                     var position = new Vector3(startX + x * cellX, platformOffsetY, startZ + z * cellZ);
-                    SpawnModule(ground, position, 0f, true);
+                    SpawnModule(ground.Prefab, position, 0f, true);
                 }
             }
         }
 
-        private void BuildRails()
+        private void BuildRails(KitModule rail)
         {
-            GameObject rail = Resolve("rail");
+            float cellX = Mathf.Max(1.5f, rail.Size.x);
 
-            if (rail == null)
-                return;
-
-            float cellX, cellZ;
-
-            if (!Measure(rail, out cellX, out cellZ))
-            {
-                cellX = 8f;
-                cellZ = 4f;
-            }
-
-            int count = Mathf.Clamp(Mathf.CeilToInt(platformLength / cellX), 1, 40);
+            int count = Mathf.Clamp(Mathf.CeilToInt(platformLength / cellX), 1, 48);
             float startX = -(count - 1) * cellX * 0.5f;
 
             for (int line = 0; line < 2; line++)
             {
-                float z = -platformWidth * 0.5f - 3f - line * Mathf.Max(3f, cellZ + 1.5f);
+                float z = -platformWidth * 0.5f - 3f - line * Mathf.Max(3f, rail.Size.z + 1.2f);
 
                 for (int i = 0; i < count; i++)
-                    SpawnModule(rail, new Vector3(startX + i * cellX, 0f, z), 0f, true);
+                    SpawnModule(rail.Prefab, new Vector3(startX + i * cellX, 0f, z), 0f, true);
             }
         }
 
-        private void BuildStationBuilding()
+        private void BuildStationBuilding(KitModule building)
         {
-            GameObject building = Resolve("station_building");
-
             if (building == null)
                 return;
 
-            float sizeX, sizeZ;
-
-            if (!Measure(building, out sizeX, out sizeZ))
-            {
-                sizeX = 14f;
-                sizeZ = 12f;
-            }
-
-            int count = Mathf.Clamp(buildingCount, 1, 5);
-            float z = platformWidth * 0.5f + sizeZ * 0.5f - 2f;
+            int fit = Mathf.FloorToInt(platformLength / Mathf.Max(4f, building.Size.x + 2.5f));
+            int count = Mathf.Clamp(Mathf.Min(buildingCount, fit), 1, 4);
+            float z = platformWidth * 0.5f + building.Size.z * 0.5f - 1.5f;
 
             for (int i = 0; i < count; i++)
             {
-                float offset = (i - (count - 1) * 0.5f) * (sizeX + 3f);
-                SpawnModule(building, new Vector3(offset, 0f, z), 180f, true);
+                float offset = (i - (count - 1) * 0.5f) * (building.Size.x + 2.5f);
+                SpawnModule(building.Prefab, new Vector3(offset, 0f, z), 180f, true);
             }
         }
 
-        private void BuildCanopy()
+        private void BuildCanopy(KitModule column, KitModule roof)
         {
-            GameObject column = Resolve("column");
-            GameObject roof = Resolve("canopy");
-
             if (column == null && roof == null)
                 return;
 
-            float columnHeight = column != null ? MeasureHeight(column, 3.4f) : 3.4f;
+            float columnHeight = column != null ? column.Size.y : 3.4f;
 
-            int count = Mathf.Clamp(Mathf.RoundToInt(platformLength / 9f), 3, 24);
-            float span = platformLength - 16f;
+            int count = Mathf.Clamp(Mathf.RoundToInt(platformLength / 8f), 3, 16);
+            float span = platformLength - 14f;
             float startX = -span * 0.5f;
-            float z = platformWidth * 0.18f;
+            float z = platformWidth * 0.1f;
 
             for (int i = 0; i < count; i++)
             {
@@ -296,57 +402,41 @@ namespace Atagi.Game.World
 
                 if (column != null)
                 {
-                    SpawnModule(column, new Vector3(x, platformOffsetY, z - 3.4f), 0f, true);
-                    SpawnModule(column, new Vector3(x, platformOffsetY, z + 3.4f), 0f, true);
+                    SpawnModule(column.Prefab, new Vector3(x, platformOffsetY, z - 2.8f), 0f, true);
+                    SpawnModule(column.Prefab, new Vector3(x, platformOffsetY, z + 2.8f), 0f, true);
                 }
 
                 if (roof != null)
-                    SpawnModule(roof, new Vector3(x, platformOffsetY + columnHeight, z), 0f, false);
+                    SpawnModule(roof.Prefab, new Vector3(x, platformOffsetY + columnHeight, z), 0f, false);
             }
         }
 
-        private void BuildFurniture()
+        private void BuildFurniture(KitModule bench, KitModule lamp)
         {
-            GameObject bench = Resolve("bench");
-
             if (bench != null)
             {
-                int count = Mathf.Clamp(benchCount, 1, 16);
-                float span = platformLength - 24f;
+                int count = Mathf.Clamp(benchCount, 1, 12);
+                float span = platformLength - 22f;
 
                 for (int i = 0; i < count; i++)
                 {
                     float x = -span * 0.5f + span * (count > 1 ? (float)i / (count - 1) : 0.5f);
-                    SpawnModule(bench, new Vector3(x, platformOffsetY, platformWidth * 0.34f), 180f, true);
+                    SpawnModule(bench.Prefab, new Vector3(x, platformOffsetY, platformWidth * 0.3f), 180f, true);
                 }
             }
-
-            GameObject lamp = Resolve("lamp");
 
             if (lamp != null)
             {
-                int count = Mathf.Clamp(lampCount, 1, 20);
-                float span = platformLength - 20f;
+                int count = Mathf.Clamp(lampCount, 1, 16);
+                float span = platformLength - 16f;
 
                 for (int i = 0; i < count; i++)
                 {
                     float x = -span * 0.5f + span * (count > 1 ? (float)i / (count - 1) : 0.5f);
-                    var position = new Vector3(x, platformOffsetY, platformWidth * 0.42f);
-                    GameObject post = SpawnModule(lamp, position, 0f, true);
+                    GameObject post = SpawnModule(lamp.Prefab, new Vector3(x, platformOffsetY, platformWidth * 0.42f), 0f, true);
 
                     if (addLampLights && post != null && i % 2 == 0)
                         AddLampLight(post);
-                }
-            }
-
-            GameObject bin = Resolve("bin");
-
-            if (bin != null)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    float x = (i - 1.5f) * 12f;
-                    SpawnModule(bin, new Vector3(x, platformOffsetY, platformWidth * 0.28f), 0f, true);
                 }
             }
         }
@@ -371,8 +461,8 @@ namespace Atagi.Game.World
 
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Point;
-            light.range = 16f;
-            light.intensity = 2.6f;
+            light.range = 15f;
+            light.intensity = 2.4f;
             light.color = new Color(1f, 0.86f, 0.62f);
             light.shadows = LightShadows.None;
         }
@@ -383,30 +473,30 @@ namespace Atagi.Game.World
         {
             var root = new GameObject("StationSign");
             root.transform.SetParent(transform, false);
-            root.transform.localPosition = new Vector3(0f, platformWidth * 0.5f + 4.6f, platformWidth * 0.5f + 1.2f);
+            root.transform.localPosition = new Vector3(0f, platformWidth * 0.5f + 4.2f, platformWidth * 0.5f + 0.8f);
             root.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
 
             var plate = new GameObject("Plate");
             plate.transform.SetParent(root.transform, false);
 
             var filter = plate.AddComponent<MeshFilter>();
-            filter.sharedMesh = BuildBoxMesh(new Vector3(17f, 2.4f, 0.28f));
+            filter.sharedMesh = BuildBoxMesh(new Vector3(13f, 2f, 0.24f));
 
             var renderer = plate.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = CreatePlateMaterial();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             var collider = plate.AddComponent<BoxCollider>();
-            collider.size = new Vector3(17f, 2.4f, 0.28f);
+            collider.size = new Vector3(13f, 2f, 0.24f);
 
             var textGo = new GameObject("Text");
             textGo.transform.SetParent(root.transform, false);
-            textGo.transform.localPosition = new Vector3(0f, 0f, -0.17f);
+            textGo.transform.localPosition = new Vector3(0f, 0f, -0.15f);
 
             var text = textGo.AddComponent<TextMesh>();
             text.font = Atagi.Game.UI.UiKit.DefaultFont;
             text.fontSize = 72;
-            text.characterSize = 0.3f;
+            text.characterSize = 0.24f;
             text.anchor = TextAnchor.MiddleCenter;
             text.alignment = TextAlignment.Center;
             text.color = new Color(0.97f, 0.98f, 1f, 1f);
@@ -447,6 +537,7 @@ namespace Atagi.Game.World
             EnsureColliders(instance);
 
             var renderers = instance.GetComponentsInChildren<Renderer>(true);
+
             for (int i = 0; i < renderers.Length; i++)
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
@@ -481,12 +572,12 @@ namespace Atagi.Game.World
             return any;
         }
 
-        private static bool Measure(GameObject prefab, out float sizeX, out float sizeZ)
+        private static bool Measure(GameObject prefab, out Vector3 size)
         {
-            sizeX = 0f;
-            sizeZ = 0f;
+            size = Vector3.one;
 
             GameObject probe = Instantiate(prefab);
+            probe.transform.position = Vector3.zero;
 
             bool ok = TryGetBounds(probe, out Bounds bounds);
 
@@ -498,23 +589,18 @@ namespace Atagi.Game.World
             if (!ok)
                 return false;
 
-            sizeX = Mathf.Max(1f, bounds.size.x);
-            sizeZ = Mathf.Max(1f, bounds.size.z);
+            size = new Vector3(Mathf.Abs(bounds.size.x), Mathf.Abs(bounds.size.y), Mathf.Abs(bounds.size.z));
+
+            if (size.x < 0.01f)
+                size.x = 0.01f;
+
+            if (size.y < 0.01f)
+                size.y = 0.01f;
+
+            if (size.z < 0.01f)
+                size.z = 0.01f;
+
             return true;
-        }
-
-        private static float MeasureHeight(GameObject prefab, float fallback)
-        {
-            GameObject probe = Instantiate(prefab);
-
-            bool ok = TryGetBounds(probe, out Bounds bounds);
-
-            if (Application.isPlaying)
-                Destroy(probe);
-            else
-                DestroyImmediate(probe);
-
-            return ok ? Mathf.Max(1f, bounds.size.y) : fallback;
         }
 
         // ----------------------------------------------------------- палитра
@@ -586,13 +672,19 @@ namespace Atagi.Game.World
                     continue;
                 }
 
+                bool changed = false;
+
                 for (int m = 0; m < materials.Length; m++)
                 {
                     if (materials[m] == null || materials[m].mainTexture == null)
+                    {
                         materials[m] = _palette;
+                        changed = true;
+                    }
                 }
 
-                renderers[i].sharedMaterials = materials;
+                if (changed)
+                    renderers[i].sharedMaterials = materials;
             }
         }
 
@@ -626,7 +718,7 @@ namespace Atagi.Game.World
 
         /// <summary>
         /// Физика модулей: BoxCollider по габаритам каждого меша.
-        /// MeshCollider намеренно не используется — FBX-меши не Read/Write и MeshCollider на них не работает.
+        /// MeshCollider намеренно не используется — FBX-меши не Read/Write, MeshCollider на них не работает.
         /// </summary>
         public static void EnsureColliders(GameObject root)
         {
@@ -652,7 +744,7 @@ namespace Atagi.Game.World
 
         // ------------------------------------------------------------ заглушка
 
-        /// <summary>Перрон-плита, если кита ещё нет (единственный разрешённый не-FBX объект).</summary>
+        /// <summary>Перрон-плита, если кита нет вовсе (единственный не-FBX объект, с предупреждением).</summary>
         private void BuildFallbackPlatform()
         {
             var slab = new GameObject("Platform_Slab");
@@ -668,8 +760,7 @@ namespace Atagi.Game.World
             var boxCollider = slab.AddComponent<BoxCollider>();
             boxCollider.size = new Vector3(platformLength, platformOffsetY, platformWidth);
 
-            AtagiLog.Warn("[Atagi] Перрон стоит плитой-заглушкой: модулей кита нет. " +
-                          "Нажмите Atagi → 0.2, затем Atagi → 1.");
+            AtagiLog.Warn("[Atagi] Перрон — плита-заглушка (модулей кита нет). Нажмите Atagi → 0.2, затем Atagi → 1.");
         }
 
         private static Mesh BuildBoxMesh(Vector3 size)
@@ -711,7 +802,7 @@ namespace Atagi.Game.World
             var material = new Material(shader);
             material.name = "Platform_Concrete";
 
-            var color = new Color(0.58f, 0.60f, 0.63f, 1f);
+            var color = new Color(0.62f, 0.65f, 0.70f, 1f);
 
             if (material.HasProperty("_BaseColor"))
                 material.SetColor("_BaseColor", color);
@@ -775,7 +866,7 @@ namespace Atagi.Game.World
                 {
                     Name = "Вокзал",
                     Position = BuildingCenter,
-                    Radius = 14f,
+                    Radius = 12f,
                     Color = new Color(0.95f, 0.84f, 0.56f, 1f)
                 });
 

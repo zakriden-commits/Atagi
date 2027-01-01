@@ -86,6 +86,7 @@ namespace Atagi.Game.EditorTools
                                  "Avatar Definition = Create From This Model → Apply.");
             }
 
+            LogBodyChoice(bodyPath);
             LogModelReport();
 
             Dictionary<string, AnimationClip> clips = CollectClips(CharacterSourceFolder);
@@ -128,6 +129,32 @@ namespace Atagi.Game.EditorTools
                                  "Скачайте в Mixamo «Walking» и запустите меню 2 снова.");
 
             return true;
+        }
+
+        /// <summary>Какое тело выбрано и почему — одной строкой в Console.</summary>
+        private static void LogBodyChoice(string bodyPath)
+        {
+            long megabytes = 0;
+
+            try
+            {
+                megabytes = new FileInfo(bodyPath).Length / (1024 * 1024);
+            }
+            catch
+            {
+                // размер недоступен
+            }
+
+            Debug.Log("<b>[Atagi] Тело персонажа: " + Path.GetFileName(bodyPath) + " (" + megabytes + " МБ, клипов: " +
+                      CountClips(bodyPath) + ")</b>");
+
+            if (CountClips(bodyPath) > 0)
+            {
+                Debug.LogWarning("[Atagi] ВНИМАНИЕ: тело взято из АНИМАЦИОННОГО файла (" + Path.GetFileName(bodyPath) +
+                                 ") — у Mixamo это голая тестовая болванка. Одетый персонаж качается в Mixamo → Characters " +
+                                 "(Download FBX Binary, T-pose, With Skin); файл кладётся в Atagi/Art/Characters/Ryzhik, " +
+                                 "затем Atagi → 0 (Ch42_nonPBR.fbx) и Atagi → 2.");
+            }
         }
 
         private static void LogModelReport()
@@ -620,40 +647,65 @@ namespace Atagi.Game.EditorTools
         /// Текстура персонажа: сначала встроенная в FBX (Mixamo кладёт её внутрь),
         /// затем любая PNG/JPG рядом с моделями в папке персонажа.
         /// </summary>
-        private static Texture2D FindCharacterTexture(string preferredModel = null)
+        /// <summary>
+        /// Текстура персонажа: ТОЛЬКО из его собственного FBX (Mixamo кладёт её внутрь)
+        /// либо из файлов с тем же именем (Ch42_nonPBR_0.png). Текстуры чужих моделей
+        /// брать нельзя — именно из-за этого «Рыжик» становился голым: подхватывалась
+        /// кожа от тестовой болванки Mixamo.
+        /// </summary>
+        private static Texture2D FindCharacterTexture(string bodyModelPath = null)
         {
-            var models = ListModels(CharacterSourceFolder);
+            if (string.IsNullOrEmpty(bodyModelPath))
+                return null;
 
-            if (!string.IsNullOrEmpty(preferredModel))
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(bodyModelPath);
+
+            for (int i = 0; i < assets.Length; i++)
             {
-                models.Remove(preferredModel);
-                models.Insert(0, preferredModel);
+                var embedded = assets[i] as Texture2D;
+
+                if (embedded != null)
+                    return embedded;
             }
 
-            for (int i = 0; i < models.Count; i++)
-            {
-                Object[] assets = AssetDatabase.LoadAllAssetsAtPath(models[i]);
+            string baseName = Path.GetFileNameWithoutExtension(bodyModelPath).ToLowerInvariant();
+            string folder = Path.GetDirectoryName(bodyModelPath);
 
-                for (int a = 0; a < assets.Length; a++)
-                {
-                    var texture = assets[a] as Texture2D;
+            if (string.IsNullOrEmpty(folder))
+                return null;
 
-                    if (texture != null)
-                        return texture;
-                }
-            }
+            folder = folder.Replace('\\', '/');
 
-            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { CharacterSourceFolder });
+            if (!AssetDatabase.IsValidFolder(folder))
+                return null;
+
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { folder });
+            Texture2D best = null;
+            int bestPixels = -1;
 
             for (int i = 0; i < guids.Length; i++)
             {
-                var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(guids[i]));
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                string fileName = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
 
-                if (texture != null)
-                    return texture;
+                if (!fileName.StartsWith(baseName))
+                    continue;
+
+                var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+
+                if (texture == null)
+                    continue;
+
+                int pixels = texture.width * texture.height;
+
+                if (pixels > bestPixels)
+                {
+                    bestPixels = pixels;
+                    best = texture;
+                }
             }
 
-            return null;
+            return best;
         }
 
         private static Material CreateBodyMaterial(string bodyModelPath = null)
