@@ -67,7 +67,14 @@ namespace Atagi.Game.EditorTools
             new Entry("1uwsp1nMJhux08nEWA-lAh3bi82nfAtT-", "Running.fbx", Kind.Model, CharacterFolder),
             new Entry("1noEe3elqoBkirAoUe-4XGYcLX4YiPFhh", "Jump.fbx", Kind.Model, CharacterFolder),
             new Entry("1-5_ArNwUN6xS0nmxdruuP4JkmtwYlh9i", "Jumping.fbx", Kind.Model, CharacterFolder),
-            new Entry("1_vwVJP_QpWmzcpyWOmfsazOwfKyhOd5M", "Hook Punch.fbx", Kind.Model, CharacterFolder)
+            new Entry("1_vwVJP_QpWmzcpyWOmfsazOwfKyhOd5M", "Hook Punch.fbx", Kind.Model, CharacterFolder),
+            new Entry("1vwC-WwDsh2vXlNSJu4YTZqQJXVqhR8Ei", "Ch42_nonPBR.fbx", Kind.Model, CharacterFolder),
+            new Entry("1aFGtxj0o6rlmmOteuSYPOzLbDkT30aRu", "Breathing Idle.fbx", Kind.Model, CharacterFolder),
+            new Entry("1K9JvfumFBBRtKHTH07qYj1-ylVxHrrt4", "Running (1).fbx", Kind.Model, CharacterFolder),
+            new Entry("19_ko8f147kOtnIYL54bc4TBfifEhTl0B", "Zombie Punching.fbx", Kind.Model, CharacterFolder),
+            new Entry("148W8Mjzso4opJZVyrArJBa5WMPGawmKW", "Unarmed Jump.fbx", Kind.Model, CharacterFolder),
+            new Entry("1T_-Qp_jqbiRQ-ZgY3en4vYOt9LseQF1g", "Injured Run Jump.fbx", Kind.Model, CharacterFolder),
+            new Entry("1oBPLTSBDlcyZuGC6zSTdKxfG8-YsfuNS", "Dying.fbx", Kind.Model, CharacterFolder)
         };
 
         private static readonly Entry[] EnvironmentEntries =

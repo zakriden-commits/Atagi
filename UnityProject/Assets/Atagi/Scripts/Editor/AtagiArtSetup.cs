@@ -86,6 +86,8 @@ namespace Atagi.Game.EditorTools
                                  "Avatar Definition = Create From This Model → Apply.");
             }
 
+            LogModelReport();
+
             Dictionary<string, AnimationClip> clips = CollectClips(CharacterSourceFolder);
 
             AnimationClip idle;
@@ -128,6 +130,22 @@ namespace Atagi.Game.EditorTools
             return true;
         }
 
+        private static void LogModelReport()
+        {
+            var models = ListModels(CharacterSourceFolder);
+            var builder = new System.Text.StringBuilder();
+            builder.Append("[Atagi] Файлы персонажа (").Append(models.Count).Append("):");
+
+            for (int i = 0; i < models.Count; i++)
+            {
+                builder.Append("\n  ").Append(Path.GetFileName(models[i]))
+                       .Append(" → роль: ").Append(RoleOf(models[i]))
+                       .Append(", клипов: ").Append(CountClips(models[i]));
+            }
+
+            Debug.Log(builder.ToString());
+        }
+
         private static string ClipName(AnimationClip clip)
         {
             return clip != null ? clip.name : "НЕТ";
@@ -140,20 +158,76 @@ namespace Atagi.Game.EditorTools
             if (models.Count == 0)
                 return null;
 
-            // 1) модель в T-позе, 2) что-то с idle, 3) первый файл.
-            for (int i = 0; i < models.Count; i++)
-            {
-                if (RoleOf(models[i]) == "body")
-                    return models[i];
-            }
+            string namedBody = null;
+            string skinned = null;
+            string heaviest = null;
+            long heaviestSize = 0;
 
             for (int i = 0; i < models.Count; i++)
             {
-                if (RoleOf(models[i]) == "idle")
-                    return models[i];
+                if (namedBody == null && RoleOf(models[i]) == "body")
+                    namedBody = models[i];
+
+                if (skinned == null && HasSkinnedMesh(models[i]) && CountClips(models[i]) == 0)
+                    skinned = models[i];
+
+                try
+                {
+                    long size = new FileInfo(models[i]).Length;
+
+                    if (size > heaviestSize)
+                    {
+                        heaviestSize = size;
+                        heaviest = models[i];
+                    }
+                }
+                catch
+                {
+                    // размер файла может быть недоступен — не критично
+                }
             }
 
-            return models[0];
+            // 1) имя говорит «это тело»; 2) скин без анимаций (чистая T-поза); 3) самый большой файл.
+            return namedBody ?? skinned ?? heaviest ?? models[0];
+        }
+
+        private static bool HasSkinnedMesh(string modelPath)
+        {
+            SkinnedMeshRenderer renderer = null;
+
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+
+            if (prefab != null)
+                renderer = prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
+
+            if (renderer != null)
+                return true;
+
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(modelPath);
+
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is Mesh)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static int CountClips(string modelPath)
+        {
+            int count = 0;
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(modelPath);
+
+            for (int i = 0; i < assets.Length; i++)
+            {
+                var clip = assets[i] as AnimationClip;
+
+                if (clip != null && !clip.name.StartsWith("__preview__"))
+                    count++;
+            }
+
+            return count;
         }
 
         private static List<string> ListModels(string folder)
@@ -183,10 +257,23 @@ namespace Atagi.Game.EditorTools
         {
             string name = Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
 
-            if (name.Contains("punch") || name.Contains("hook") || name.Contains("attack") || name.Contains("hit"))
+            // Персонаж (Ch42_nonPBR и любые «модельные» имена) — раньше всех остальных проверок.
+            if (name.Contains("nonpbr") || name.Contains("non_pbr") || name.Contains("ch42") ||
+                name.Contains("body") || name.Contains("ryzhik") || name.Contains("character") ||
+                name.Contains("tpose") || name.Contains("t-pose") || name.Contains("avatar"))
+                return "body";
+
+            if (name.Contains("punch") || name.Contains("hook") || name.Contains("attack") ||
+                name.Contains("hit") || name.Contains("zombie"))
                 return "attack";
 
-            if (name.Contains("idle"))
+            if (name.Contains("dying") || name.Contains("die") || name.Contains("death"))
+                return "death";
+
+            if (name.Contains("injured") || name.Contains("fall") || name.Contains("air") || name.Contains("land"))
+                return "fall";
+
+            if (name.Contains("idle") || name.Contains("breath"))
                 return "idle";
 
             if (name.Contains("walk"))
@@ -195,15 +282,8 @@ namespace Atagi.Game.EditorTools
             if (name.Contains("run") || name.Contains("jog") || name.Contains("sprint"))
                 return "run";
 
-            if (name.Contains("fall") || name.Contains("air"))
-                return "fall";
-
             if (name.Contains("jump"))
                 return "jump";
-
-            if (name.Contains("body") || name.Contains("ryzhik") || name.Contains("character") ||
-                name.Contains("tpose") || name.Contains("t-pose"))
-                return "body";
 
             return "other";
         }
@@ -291,10 +371,36 @@ namespace Atagi.Game.EditorTools
         }
 
         /// <summary>Раскладывает клипы по ролям: сначала по имени файла, затем по имени клипа.</summary>
+        /// <summary>
+        /// Порядок кандидатов на клипы: сначала лёгкие файлы (чистые анимации без скина),
+        /// «zombie»-анимации — в самом конце, чтобы удар брался из нормального Hook Punch.
+        /// </summary>
+        private static int CompareClipSources(string a, string b)
+        {
+            int zombieA = Path.GetFileName(a).ToLowerInvariant().Contains("zombie") ? 1 : 0;
+            int zombieB = Path.GetFileName(b).ToLowerInvariant().Contains("zombie") ? 1 : 0;
+
+            if (zombieA != zombieB)
+                return zombieA - zombieB;
+
+            try
+            {
+                return new FileInfo(a).Length.CompareTo(new FileInfo(b).Length);
+            }
+            catch
+            {
+                return string.Compare(a, b, System.StringComparison.Ordinal);
+            }
+        }
+
         private static Dictionary<string, AnimationClip> CollectClips(string folder)
         {
             var result = new Dictionary<string, AnimationClip>();
             var models = ListModels(folder);
+
+            // Сначала лёгкие файлы: у Mixamo это чистые анимации (Without Skin),
+            // тяжёлые «with skin» нужны только для меша тела.
+            models.Sort(CompareClipSources);
 
             for (int i = 0; i < models.Count; i++)
             {
@@ -464,7 +570,7 @@ namespace Atagi.Game.EditorTools
             for (int i = 0; i < colliders.Length; i++)
                 Object.DestroyImmediate(colliders[i]);
 
-            ApplyBodyMaterial(instance);
+            ApplyBodyMaterial(instance, modelPath);
 
             EnsureFolder(CharacterOutputFolder);
             PrefabUtility.SaveAsPrefabAsset(instance, CharacterPrefabPath);
@@ -477,9 +583,9 @@ namespace Atagi.Game.EditorTools
         /// Если у модели нет текстур (FBX с внешними .png), ставим зимний материал —
         /// без «розовых» и «голых» болванок.
         /// </summary>
-        private static void ApplyBodyMaterial(GameObject instance)
+        private static void ApplyBodyMaterial(GameObject instance, string bodyModelPath = null)
         {
-            Material body = CreateBodyMaterial();
+            Material body = CreateBodyMaterial(bodyModelPath);
 
             if (body == null)
                 return;
@@ -514,9 +620,15 @@ namespace Atagi.Game.EditorTools
         /// Текстура персонажа: сначала встроенная в FBX (Mixamo кладёт её внутрь),
         /// затем любая PNG/JPG рядом с моделями в папке персонажа.
         /// </summary>
-        private static Texture2D FindCharacterTexture()
+        private static Texture2D FindCharacterTexture(string preferredModel = null)
         {
             var models = ListModels(CharacterSourceFolder);
+
+            if (!string.IsNullOrEmpty(preferredModel))
+            {
+                models.Remove(preferredModel);
+                models.Insert(0, preferredModel);
+            }
 
             for (int i = 0; i < models.Count; i++)
             {
@@ -544,13 +656,32 @@ namespace Atagi.Game.EditorTools
             return null;
         }
 
-        private static Material CreateBodyMaterial()
+        private static Material CreateBodyMaterial(string bodyModelPath = null)
         {
             string path = CharacterOutputFolder + "/M_Ryzhik_Body.mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
 
             if (existing != null)
+            {
+                // Материал мог быть создан раньше «пустым» — дотягиваем текстуру персонажа.
+                if (existing.mainTexture == null)
+                {
+                    Texture2D lateTexture = FindCharacterTexture(bodyModelPath);
+
+                    if (lateTexture != null)
+                    {
+                        existing.mainTexture = lateTexture;
+
+                        if (existing.HasProperty("_BaseMap"))
+                            existing.SetTexture("_BaseMap", lateTexture);
+
+                        EditorUtility.SetDirty(existing);
+                        AssetDatabase.SaveAssets();
+                    }
+                }
+
                 return existing;
+            }
 
             var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             Shader shader = pipeline != null
@@ -574,7 +705,7 @@ namespace Atagi.Game.EditorTools
             else if (material.HasProperty("_Color"))
                 material.SetColor("_Color", color);
 
-            Texture2D skin = FindCharacterTexture();
+            Texture2D skin = FindCharacterTexture(bodyModelPath);
 
             if (skin != null)
             {
