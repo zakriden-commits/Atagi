@@ -489,9 +489,20 @@ namespace Atagi.Game.World
             var collider = plate.AddComponent<BoxCollider>();
             collider.size = new Vector3(13f, 2f, 0.24f);
 
-            var textGo = new GameObject("Text");
-            textGo.transform.SetParent(root.transform, false);
-            textGo.transform.localPosition = new Vector3(0f, 0f, -0.15f);
+            // Две плоскости с текстом навстречу друг другу: какая бы сторона ни смотрела
+            // на игрока, надпись читается слева-направо (раньше была зеркальной).
+            CreateSignText(root.transform, -0.15f, 0f);
+            CreateSignText(root.transform, 0.15f, 180f);
+
+            ModulesSpawned++;
+        }
+
+        private static void CreateSignText(Transform parent, float localZ, float yaw)
+        {
+            var textGo = new GameObject("SignText");
+            textGo.transform.SetParent(parent, false);
+            textGo.transform.localPosition = new Vector3(0f, 0f, localZ);
+            textGo.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
             var text = textGo.AddComponent<TextMesh>();
             text.font = Atagi.Game.UI.UiKit.DefaultFont;
@@ -502,16 +513,14 @@ namespace Atagi.Game.World
             text.color = new Color(0.97f, 0.98f, 1f, 1f);
             text.text = "АМБУЛАТОРНАЯ";
 
-            var textRenderer = textGo.GetComponent<MeshRenderer>();
+            var renderer = textGo.GetComponent<MeshRenderer>();
 
-            if (textRenderer != null)
+            if (renderer != null)
             {
-                textRenderer.sharedMaterial = text.font != null ? text.font.material : textRenderer.sharedMaterial;
-                textRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                textRenderer.receiveShadows = false;
+                renderer.sharedMaterial = text.font != null ? text.font.material : renderer.sharedMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
             }
-
-            ModulesSpawned++;
         }
 
         // --------------------------------------------------------- размещение

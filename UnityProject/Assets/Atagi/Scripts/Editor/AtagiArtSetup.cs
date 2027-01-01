@@ -20,7 +20,7 @@ namespace Atagi.Game.EditorTools
     /// («Standing Idle.fbx», «Running.fbx», «Jump.fbx»), потому что внутри Mixamo
     /// клип всегда называется «mixamo.com».
     ///
-    /// Меню: Atagi → 2 (модель), 3 (кит вокзала), 4 (TMP).
+    /// Меню: Atagi → 2 (персонаж), Atagi → Проверить вокзал, Atagi → TMP.
     /// </summary>
     public static class AtagiArtSetup
     {
@@ -38,7 +38,7 @@ namespace Atagi.Game.EditorTools
         // =====================================================================
         //  2. Модель «Рыжика»
         // =====================================================================
-        [MenuItem("Atagi/2. Рыжик: модель + анимации", false, 2)]
+        [MenuItem("Atagi/2. Собрать персонажа", false, 1)]
         public static void SetupRyzhik()
         {
             EnsureRyzhikPrefab(true);
@@ -153,7 +153,7 @@ namespace Atagi.Game.EditorTools
                 Debug.LogWarning("[Atagi] ВНИМАНИЕ: тело взято из АНИМАЦИОННОГО файла (" + Path.GetFileName(bodyPath) +
                                  ") — у Mixamo это голая тестовая болванка. Одетый персонаж качается в Mixamo → Characters " +
                                  "(Download FBX Binary, T-pose, With Skin); файл кладётся в Atagi/Art/Characters/Ryzhik, " +
-                                 "затем Atagi → 0 (Ch42_nonPBR.fbx) и Atagi → 2.");
+                                 "затем Atagi → 1. Скачать ассеты из Drive (Ch42_nonPBR.fbx) и Atagi → 2.");
             }
         }
 
@@ -520,9 +520,16 @@ namespace Atagi.Game.EditorTools
                 AnimatorState jumpState = machine.AddState("Jump");
                 jumpState.motion = jump;
 
+                // Скорость состояния подгоняем под реальное время полёта (~0.85 с),
+                // иначе прыжок обрезается на середине и «начинается» не с начала.
+                float airtime = 0.85f;
+                jumpState.speed = Mathf.Clamp(jump.length / airtime, 0.5f, 2.2f);
+
                 AnimatorStateTransition toJump = locomotion.AddTransition(jumpState);
                 toJump.hasExitTime = false;
-                toJump.duration = 0.08f;
+                toJump.exitTime = 0f;
+                toJump.offset = 0f;
+                toJump.duration = 0.05f;
                 toJump.AddCondition(AnimatorConditionMode.If, 0f, "Jump");
 
                 AnimatorStateTransition back = jumpState.AddTransition(locomotion);
@@ -610,6 +617,10 @@ namespace Atagi.Game.EditorTools
         /// Если у модели нет текстур (FBX с внешними .png), ставим зимний материал —
         /// без «розовых» и «голых» болванок.
         /// </summary>
+        /// <summary>
+        /// Материалы модели НЕ перекрашиваем: персонаж должен выглядеть так, как скачан.
+        /// Подменяем только пустые слоты — иначе «Рыжик» становится однотонным.
+        /// </summary>
         private static void ApplyBodyMaterial(GameObject instance, string bodyModelPath = null)
         {
             Material body = CreateBodyMaterial(bodyModelPath);
@@ -622,24 +633,25 @@ namespace Atagi.Game.EditorTools
             for (int i = 0; i < renderers.Length; i++)
             {
                 Material[] materials = renderers[i].sharedMaterials;
-                bool needsBody = materials.Length == 0;
+                bool changed = false;
 
-                for (int m = 0; m < materials.Length && !needsBody; m++)
+                if (materials.Length == 0)
                 {
-                    if (materials[m] == null || materials[m].mainTexture == null)
-                        needsBody = true;
+                    renderers[i].sharedMaterial = body;
+                    continue;
                 }
 
-                if (!needsBody)
-                    continue;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    if (materials[m] == null)
+                    {
+                        materials[m] = body;
+                        changed = true;
+                    }
+                }
 
-                int count = Mathf.Max(1, materials.Length);
-                var replacement = new Material[count];
-
-                for (int m = 0; m < count; m++)
-                    replacement[m] = body;
-
-                renderers[i].sharedMaterials = replacement;
+                if (changed)
+                    renderers[i].sharedMaterials = materials;
             }
         }
 
@@ -711,29 +723,10 @@ namespace Atagi.Game.EditorTools
         private static Material CreateBodyMaterial(string bodyModelPath = null)
         {
             string path = CharacterOutputFolder + "/M_Ryzhik_Body.mat";
-            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-
-            if (existing != null)
-            {
-                // Материал мог быть создан раньше «пустым» — дотягиваем текстуру персонажа.
-                if (existing.mainTexture == null)
-                {
-                    Texture2D lateTexture = FindCharacterTexture(bodyModelPath);
-
-                    if (lateTexture != null)
-                    {
-                        existing.mainTexture = lateTexture;
-
-                        if (existing.HasProperty("_BaseMap"))
-                            existing.SetTexture("_BaseMap", lateTexture);
-
-                        EditorUtility.SetDirty(existing);
-                        AssetDatabase.SaveAssets();
-                    }
-                }
-
-                return existing;
-            }
+            // Пересоздаём всегда: раньше сюда могла попасть текстура кожи от чужой модели,
+            // и персонаж становился однотонно-жёлтым.
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
+                AssetDatabase.DeleteAsset(path);
 
             var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             Shader shader = pipeline != null
@@ -785,7 +778,7 @@ namespace Atagi.Game.EditorTools
         // =====================================================================
         //  3. Кит вокзала
         // =====================================================================
-        [MenuItem("Atagi/3. Кит вокзала: проверить", false, 3)]
+        [MenuItem("Atagi/Проверить вокзал", false, 20)]
         public static void CheckStationKit()
         {
             EnsureFolder(StationFolder);
@@ -889,7 +882,7 @@ namespace Atagi.Game.EditorTools
         // =====================================================================
         //  4. TMP
         // =====================================================================
-        [MenuItem("Atagi/4. TMP: Essentials + нейм-плейты", false, 4)]
+        [MenuItem("Atagi/TMP: нейм-плейты", false, 25)]
         public static void SetupTextMeshPro()
         {
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;

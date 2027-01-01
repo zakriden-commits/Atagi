@@ -29,8 +29,8 @@ namespace Atagi.Game.Character
         [SerializeField] private float rotationSpeed = 14f;
 
         [Header("Прыжок и гравитация")]
-        [SerializeField] private float jumpHeight = 1.05f;
-        [SerializeField] private float gravity = -24f;
+        [SerializeField] private float jumpHeight = 1.7f;
+        [SerializeField] private float gravity = -20f;
         [SerializeField] private float coyoteTime = 0.12f;
         [SerializeField] private float jumpBufferTime = 0.12f;
 

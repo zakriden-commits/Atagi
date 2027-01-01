@@ -13,7 +13,7 @@ namespace Atagi.Game.EditorTools
     /// </summary>
     public static class AtagiBuildTools
     {
-        [MenuItem("Atagi/2. Проверить настройки проекта", false, 2)]
+        [MenuItem("Atagi/Проверить настройки проекта", false, 21)]
         public static void ValidateProject()
         {
             int errors = 0;
@@ -63,7 +63,7 @@ namespace Atagi.Game.EditorTools
 
             // 4. Сцена и префаб.
             if (!File.Exists(AtagiSceneBuilder.ScenePath))
-                Fail("Нет сцены " + AtagiSceneBuilder.ScenePath + " — запустите «Atagi → 1. Создать сцену Bootstrap».");
+                Fail("Нет сцены " + AtagiSceneBuilder.ScenePath + " — запустите «Atagi → 3. Собрать сцену».");
             else if (!IsSceneInBuildSettings(AtagiSceneBuilder.ScenePath))
                 Warn("Сцена не добавлена в Build Settings (добавится автоматически при генерации).");
             else
@@ -86,13 +86,13 @@ namespace Atagi.Game.EditorTools
             EditorUtility.DisplayDialog("Atagi · проверка проекта", summary + "\n\nПодробности — в Console.", "Ок");
         }
 
-        [MenuItem("Atagi/3. Собрать Windows x64", false, 3)]
+        [MenuItem("Atagi/Собрать Windows x64", false, 22)]
         public static void BuildWindows()
         {
             if (!File.Exists(AtagiSceneBuilder.ScenePath))
             {
                 EditorUtility.DisplayDialog("Atagi",
-                    "Сначала создайте сцену: Atagi → 1. Создать сцену Bootstrap.", "Ок");
+                    "Сначала соберите сцену: Atagi → 3. Собрать сцену.", "Ок");
                 return;
             }
 
@@ -126,7 +126,7 @@ namespace Atagi.Game.EditorTools
             }
         }
 
-        [MenuItem("Atagi/4. Открыть папку данных игрока", false, 20)]
+        [MenuItem("Atagi/Открыть папку данных игрока", false, 23)]
         public static void OpenPlayerDataFolder()
         {
             string path = Application.persistentDataPath;
@@ -134,7 +134,7 @@ namespace Atagi.Game.EditorTools
             EditorUtility.RevealInFinder(path + "/");
         }
 
-        [MenuItem("Atagi/5. Сбросить локальные аккаунты (тест первого входа)", false, 21)]
+        [MenuItem("Atagi/Сбросить локальные аккаунты (тест)", false, 24)]
         public static void ResetLocalAccounts()
         {
             string path = AtagiPaths.AccountsFile;

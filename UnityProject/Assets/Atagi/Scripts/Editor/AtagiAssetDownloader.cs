@@ -95,16 +95,13 @@ namespace Atagi.Game.EditorTools
         private static int _failed;
         private static int _restored;
 
-        [MenuItem("Atagi/0. Скачать персонажа и анимации", false, 0)]
-        public static void DownloadCharacter()
+        [MenuItem("Atagi/1. Скачать ассеты из Drive", false, 0)]
+        public static void DownloadAll()
         {
-            Start(CharacterEntries);
-        }
-
-        [MenuItem("Atagi/0.2 Скачать вокзал и снег", false, 20)]
-        public static void DownloadEnvironment()
-        {
-            Start(EnvironmentEntries);
+            var all = new List<Entry>();
+            all.AddRange(CharacterEntries);
+            all.AddRange(EnvironmentEntries);
+            Start(all.ToArray());
         }
 
         private static void Start(Entry[] entries)
@@ -154,9 +151,9 @@ namespace Atagi.Game.EditorTools
                     ? "Всё уже было скачано ранее (" + _restored + " файлов восстановлены из кэша)."
                     : "Всё уже скачано.";
 
-                Debug.Log("<b>[Atagi]</b> " + already + " Дальше: Atagi → 2 → Atagi → 3 → Atagi → 1 → Play.");
+                Debug.Log("<b>[Atagi]</b> " + already + " Дальше: Atagi → 2. Собрать персонажа → Atagi → 3. Собрать сцену → Play.");
                 EditorUtility.DisplayDialog("Atagi · Загрузка",
-                    already + "\n\nДальше: Atagi → 2 (модель) → Atagi → 3 (вокзал) → Atagi → 1 (сцена) → Play.", "Ок");
+                    already + "\n\nДальше: Atagi → 2. Собрать персонажа → Atagi → 3. Собрать сцену → Play.", "Ок");
                 return;
             }
 
@@ -392,7 +389,7 @@ namespace Atagi.Game.EditorTools
             string message = "Скачано: " + _done + " из " + _total +
                              (_restored > 0 ? "\nВосстановлено из кэша: " + _restored : string.Empty) +
                              (_failed > 0 ? "\nНе удалось: " + _failed + " (см. Console)" : string.Empty) +
-                             "\n\nДальше: Atagi → 2 (модель) → Atagi → 3 (вокзал) → Atagi → 1 (сцена) → Play.";
+                             "\n\nДальше: Atagi → 2. Собрать персонажа → Atagi → 3. Собрать сцену → Play.";
 
             Debug.Log("<b>[Atagi]</b> " + message.Replace("\n", " "));
             EditorUtility.DisplayDialog("Atagi · Загрузка", message, "Ок");

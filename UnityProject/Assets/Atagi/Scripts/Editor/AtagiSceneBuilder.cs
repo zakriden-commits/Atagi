@@ -15,7 +15,7 @@ namespace Atagi.Game.EditorTools
     /// Генератор playable-сцены: земля-«пустыня», вокзал «Амбулаторная»,
     /// префаб «Рыжика», камера, HUD с миникартой и GameBootstrap.
     ///
-    /// Меню: Atagi → 1. Создать сцену Bootstrap.
+    /// Меню: Atagi → 3. Собрать сцену.
     /// Скрипт идемпотентен: сцена и префаб пересоздаются с нуля.
     /// </summary>
     public static class AtagiSceneBuilder
@@ -28,7 +28,7 @@ namespace Atagi.Game.EditorTools
         private const string PlayerLayerName = "Player";
         private const string IgnoreMinimapLayerName = "IgnoreMinimap";
 
-        [MenuItem("Atagi/1. Создать сцену Bootstrap", false, 1)]
+        [MenuItem("Atagi/3. Собрать сцену", false, 2)]
         public static void BuildBootstrapScene()
         {
             if (!EditorUtility.DisplayDialog(
@@ -435,17 +435,41 @@ namespace Atagi.Game.EditorTools
         /// иначе Standard. Так материалы не становятся «розовыми» ни в одном из режимов.
         /// </summary>
         /// <summary>Первая текстура в Resources/Atagi/Textures, в имени которой есть ключевое слово.</summary>
+        /// <summary>
+        /// Ищет ЦВЕТНУЮ текстуру (альбедо). Карты шероховатости/нормалей/прозрачности
+        /// (rough, nor, disp, translucent, ao, spec) не годятся — из-за них земля
+        /// превращалась в «поле кругов».
+        /// </summary>
         public static Texture2D FindTexture(string keyword)
         {
             Texture2D[] textures = Resources.LoadAll<Texture2D>("Atagi/Textures");
+            Texture2D fallback = null;
 
             for (int i = 0; i < textures.Length; i++)
             {
-                if (textures[i] != null && textures[i].name.ToLowerInvariant().Contains(keyword))
+                if (textures[i] == null)
+                    continue;
+
+                string name = textures[i].name.ToLowerInvariant();
+
+                if (!name.Contains(keyword))
+                    continue;
+
+                if (name.Contains("rough") || name.Contains("nor") || name.Contains("normal") ||
+                    name.Contains("disp") || name.Contains("height") || name.Contains("translucent") ||
+                    name.Contains("alpha") || name.Contains("_ao") || name.Contains("spec") ||
+                    name.Contains("metal") || name.Contains("bump") || name.Contains("mask"))
+                    continue;
+
+                if (name.Contains("diff") || name.Contains("albedo") || name.Contains("basecolor") ||
+                    name.Contains("base_color") || name.Contains("color") || name.Contains("colour"))
                     return textures[i];
+
+                if (fallback == null)
+                    fallback = textures[i];
             }
 
-            return null;
+            return fallback;
         }
 
         private static Shader LitShader()
