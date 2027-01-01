@@ -29,6 +29,8 @@ namespace Atagi.Game.Character
         private GameObject _model;
         private GameObject _placeholder;
         private Animator _animator;
+        private PlayerMotor _motor;
+        private float _backwardsTimer;
 
         /// <summary>Настоящая модель загружена из проекта.</summary>
         public bool UsesRealModel => _model != null;
@@ -44,7 +46,59 @@ namespace Atagi.Game.Character
 
         private void Awake()
         {
+            _motor = GetComponent<PlayerMotor>();
             Build();
+        }
+
+        /// <summary>
+        /// Самопроверка ориентации: Mixamo-модели приходят и лицом вперёд, и спиной —
+        /// угадывать нельзя. Если персонаж стабильно идёт «спиной» по направлению движения,
+        /// модель автоматически разворачивается на 180° (один раз, с записью в лог).
+        /// </summary>
+        private void LateUpdate()
+        {
+            if (_model == null)
+                return;
+
+            if (_motor == null)
+                _motor = GetComponent<PlayerMotor>();
+
+            if (_motor == null)
+                return;
+
+            Vector3 velocity = _motor.Velocity;
+            velocity.y = 0f;
+
+            if (velocity.sqrMagnitude < 0.36f)
+            {
+                _backwardsTimer = Mathf.Max(0f, _backwardsTimer - Time.deltaTime * 0.6f);
+                return;
+            }
+
+            Vector3 modelForward = _model.transform.forward;
+            modelForward.y = 0f;
+
+            if (modelForward.sqrMagnitude < 0.0001f)
+                return;
+
+            float dot = Vector3.Dot(velocity.normalized, modelForward.normalized);
+
+            if (dot < -0.4f)
+            {
+                _backwardsTimer += Time.deltaTime;
+
+                if (_backwardsTimer > 0.4f)
+                {
+                    _backwardsTimer = 0f;
+                    modelYaw += 180f;
+                    _model.transform.localRotation = Quaternion.Euler(0f, modelYaw, 0f);
+                    AtagiLog.Info("[Atagi] Модель идёт спиной вперёд — развернул её на 180° (modelYaw = " + modelYaw + ").");
+                }
+            }
+            else
+            {
+                _backwardsTimer = Mathf.Max(0f, _backwardsTimer - Time.deltaTime * 2f);
+            }
         }
 
         /// <summary>Собрать визуал: модель из Resources либо капсула-заглушка.</summary>

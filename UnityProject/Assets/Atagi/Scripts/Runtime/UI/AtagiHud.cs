@@ -14,8 +14,8 @@ namespace Atagi.Game.UI
         [SerializeField] private string serverName = "Chechnya";
 
         [Header("Миникарта")]
-        [SerializeField] private float mapSize = 208f;
-        [SerializeField] private float mapMargin = 26f;
+        [SerializeField] private float mapSize = 176f;
+        [SerializeField] private float mapMargin = 22f;
 
         [SerializeField] private bool buildOnAwake = true;
 
@@ -78,12 +78,19 @@ namespace Atagi.Game.UI
             var mask = maskImage.gameObject.AddComponent<Mask>();
             mask.showMaskGraphic = false;
 
-            RawImage viewport = UiKit.CreateRawImage("Viewport", maskImage.rectTransform, Color.white);
+            RawImage viewport = UiKit.CreateRawImage("Viewport", maskImage.rectTransform,
+                new Color(0.72f, 0.80f, 0.92f, 1f));
             UiKit.Stretch(viewport.rectTransform);
             viewport.raycastTarget = false;
 
             RectTransform blipRoot = UiKit.CreateRect("Blips", maskImage.rectTransform);
             UiKit.Stretch(blipRoot);
+
+            // Внутренняя тень по краю — карта не «светится» белым пятном.
+            Image vignette = UiKit.CreateImage("Vignette", maskImage.rectTransform, UiKit.RingSprite(192, 0.22f),
+                new Color(0.04f, 0.07f, 0.11f, 0.55f));
+            UiKit.Stretch(vignette.rectTransform, -6f, -6f, -6f, -6f);
+            vignette.raycastTarget = false;
 
             Image arrow = UiKit.CreateImage("PlayerArrow", maskImage.rectTransform, UiKit.ArrowSprite(64), UiKit.Gold);
             arrow.raycastTarget = false;
@@ -106,9 +113,15 @@ namespace Atagi.Game.UI
             _zoomText = UiKit.CreateText("Zoom", widget, "90 м", 11, new Color(1f, 1f, 1f, 0.45f), TextAnchor.LowerRight);
             UiKit.Place(_zoomText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 8f), new Vector2(70f, 16f));
 
-            // Подпись локации строго под картой.
-            _locationText = UiKit.CreateText("Location", widget, locationName.ToUpperInvariant(), 14, new Color(1f, 1f, 1f, 0.7f), TextAnchor.LowerCenter);
-            UiKit.Place(_locationText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 7f), new Vector2(size + 60f, 20f));
+            // Подпись локации — ВНУТРИ карты, мелко, на полупрозрачной полоске (стиль GTA/CRMP).
+            Image locationStrip = UiKit.CreateRoundedPanel("LocationStrip", maskImage.rectTransform,
+                new Color(0.03f, 0.06f, 0.09f, 0.62f), 6);
+            UiKit.Place(locationStrip.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 46f), new Vector2(size * 0.78f, 17f));
+
+            _locationText = UiKit.CreateText("Location", locationStrip.rectTransform, locationName,
+                10, new Color(0.93f, 0.96f, 1f, 0.92f), TextAnchor.MiddleCenter);
+            UiKit.Stretch(_locationText.rectTransform, 4f, 0f, 4f, 0f);
+            _locationText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             Minimap.BindUi(viewport, blipRoot, arrowRect, compass, _zoomText, _locationText);
             Minimap.SetLocationName(locationName.ToUpperInvariant());
@@ -117,24 +130,30 @@ namespace Atagi.Game.UI
         // --- Чип игрока (справа-сверху, компактный) ---------------------------
         private void BuildPlayerChip()
         {
-            Image chip = UiKit.CreateRoundedPanel("PlayerChip", _canvas.transform, new Color(0.03f, 0.06f, 0.09f, 0.42f), 14);
-            UiKit.Place(chip.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -18f), new Vector2(228f, 50f));
+            Image border = UiKit.CreateRoundedPanel("PlayerChipBorder", _canvas.transform,
+                new Color(0.50f, 0.83f, 1f, 0.16f), 11);
+            UiKit.Place(border.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -18f), new Vector2(206f, 46f));
+            border.raycastTarget = false;
+
+            Image chip = UiKit.CreateRoundedPanel("PlayerChip", border.rectTransform,
+                new Color(0.03f, 0.06f, 0.09f, 0.66f), 10);
+            UiKit.Stretch(chip.rectTransform, 1f, 1f, 1f, 1f);
 
             Image dot = UiKit.CreateImage("StatusDot", chip.rectTransform, UiKit.CircleSprite(32), UiKit.Good);
-            UiKit.Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(7f, 7f));
+            UiKit.Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(13f, 0f), new Vector2(6f, 6f));
             dot.raycastTarget = false;
 
-            _nicknameText = UiKit.CreateText("Nickname", chip.rectTransform, "—", 16, new Color(0.96f, 0.97f, 0.99f, 0.95f), TextAnchor.MiddleLeft);
-            UiKit.Place(_nicknameText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(27f, 8f), new Vector2(186f, 20f));
+            _nicknameText = UiKit.CreateText("Nickname", chip.rectTransform, "—", 14, new Color(0.96f, 0.97f, 0.99f, 0.92f), TextAnchor.MiddleLeft);
+            UiKit.Place(_nicknameText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(25f, 7f), new Vector2(170f, 18f));
 
-            _serverText = UiKit.CreateText("Server", chip.rectTransform, serverName, 11, new Color(0.66f, 0.76f, 0.85f, 0.85f), TextAnchor.MiddleLeft);
-            UiKit.Place(_serverText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(27f, -9f), new Vector2(186f, 16f));
+            _serverText = UiKit.CreateText("Server", chip.rectTransform, serverName, 10, new Color(0.62f, 0.73f, 0.84f, 0.80f), TextAnchor.MiddleLeft);
+            UiKit.Place(_serverText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(25f, -8f), new Vector2(170f, 14f));
         }
 
         private void BuildHint()
         {
             Text hint = UiKit.CreateText("Hint", _canvas.transform,
-                "WASD — движение   ·   Shift — бег   ·   Space — прыжок   ·   M — карта   ·   Esc — курсор",
+                "WASD — движение   ·   Shift — бег   ·   Space — прыжок   ·   ЛКМ — удар   ·   M — карта",
                 12, new Color(1f, 1f, 1f, 0.28f), TextAnchor.LowerRight);
             UiKit.Place(hint.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 16f), new Vector2(720f, 18f));
         }

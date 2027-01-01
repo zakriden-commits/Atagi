@@ -27,13 +27,13 @@ namespace Atagi.Game.UI
         [Header("Камера")]
         [SerializeField] private Camera minimapCamera;
         [SerializeField] private Transform target;
-        [SerializeField] private float height = 60f;
-        [SerializeField] private float viewRadius = 45f;
+        [SerializeField] private float height = 55f;
+        [SerializeField] private float viewRadius = 34f;
         [SerializeField] private float minViewRadius = 18f;
         [SerializeField] private float maxViewRadius = 120f;
         [SerializeField] private int textureSize = 320;
         [SerializeField] private LayerMask cullingMask = ~0;
-        [SerializeField] private Color backgroundColor = new Color32(0x14, 0x22, 0x30, 0xFF);
+        [SerializeField] private Color backgroundColor = new Color32(0x0A, 0x12, 0x1C, 0xFF);
 
         [Header("Поведение")]
         [SerializeField] private bool northUp = true;

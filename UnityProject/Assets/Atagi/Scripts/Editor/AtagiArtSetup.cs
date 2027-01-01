@@ -246,6 +246,31 @@ namespace Atagi.Game.EditorTools
                 dirty = true;
             }
 
+            // Зацикливание: без loopTime клип проигрывается ОДИН раз и замирает на последнем кадре.
+            ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
+
+            if (clips != null && clips.Length > 0)
+            {
+                string role = RoleOf(path);
+                bool loop = role != "attack" && role != "jump" && role != "fall";
+                bool clipsChanged = false;
+
+                for (int c = 0; c < clips.Length; c++)
+                {
+                    if (clips[c].loopTime != loop || clips[c].loopPose != loop)
+                        clipsChanged = true;
+
+                    clips[c].loopTime = loop;
+                    clips[c].loopPose = loop;
+                }
+
+                if (clipsChanged)
+                {
+                    importer.clipAnimations = clips;
+                    dirty = true;
+                }
+            }
+
             if (dirty)
                 importer.SaveAndReimport();
         }
@@ -485,6 +510,40 @@ namespace Atagi.Game.EditorTools
             }
         }
 
+        /// <summary>
+        /// Текстура персонажа: сначала встроенная в FBX (Mixamo кладёт её внутрь),
+        /// затем любая PNG/JPG рядом с моделями в папке персонажа.
+        /// </summary>
+        private static Texture2D FindCharacterTexture()
+        {
+            var models = ListModels(CharacterSourceFolder);
+
+            for (int i = 0; i < models.Count; i++)
+            {
+                Object[] assets = AssetDatabase.LoadAllAssetsAtPath(models[i]);
+
+                for (int a = 0; a < assets.Length; a++)
+                {
+                    var texture = assets[a] as Texture2D;
+
+                    if (texture != null)
+                        return texture;
+                }
+            }
+
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { CharacterSourceFolder });
+
+            for (int i = 0; i < guids.Length; i++)
+            {
+                var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(guids[i]));
+
+                if (texture != null)
+                    return texture;
+            }
+
+            return null;
+        }
+
         private static Material CreateBodyMaterial()
         {
             string path = CharacterOutputFolder + "/M_Ryzhik_Body.mat";
@@ -514,6 +573,21 @@ namespace Atagi.Game.EditorTools
                 material.SetColor("_BaseColor", color);
             else if (material.HasProperty("_Color"))
                 material.SetColor("_Color", color);
+
+            Texture2D skin = FindCharacterTexture();
+
+            if (skin != null)
+            {
+                material.mainTexture = skin;
+
+                if (material.HasProperty("_BaseMap"))
+                    material.SetTexture("_BaseMap", skin);
+            }
+            else
+            {
+                Debug.LogWarning("[Atagi] У модели персонажа нет текстуры — используется однотонный материал. " +
+                                 "В Mixamo качайте персонажа в разделе Characters (With Skin), у него текстура встроена в FBX.");
+            }
 
             if (material.HasProperty("_Glossiness"))
                 material.SetFloat("_Glossiness", 0.14f);
