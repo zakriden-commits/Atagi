@@ -84,7 +84,11 @@ namespace Atagi.Game.UI
                 return;
 
             var go = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem));
-#if ENABLE_INPUT_SYSTEM
+            // Модуль обязан соответствовать Player Settings → Active Input Handling:
+            // «Input System Package (New)» — только InputSystemUIInputModule (StandaloneInputModule там бросает исключение),
+            // «Input Manager (Old)» и «Both» — legacy-модуль (он же гарантированно печатает текст в uGUI InputField).
+#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+            // Компонент, добавленный из кода, сам получает DefaultInputActions в OnEnable.
             go.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
 #else
             go.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
