@@ -219,9 +219,9 @@ namespace Atagi.Game.UI
         {
             if (_viewport != null)
             {
+                // Круглую форму даёт UI-Mask в HUD (спрайт-маска), поэтому шейдерный
+                // материал на RawImage не назначаем: иначе uGUI ругается на _Stencil.
                 _viewport.texture = _renderTexture;
-                if (_maskMaterial != null)
-                    _viewport.material = _maskMaterial;
             }
         }
 

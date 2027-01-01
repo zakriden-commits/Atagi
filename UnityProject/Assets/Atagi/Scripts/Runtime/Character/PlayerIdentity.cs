@@ -16,9 +16,9 @@ namespace Atagi.Game.Character
     {
         [SerializeField] private string nickname = "Дени_Закри";
         [SerializeField] private string skinTitle = "Рыжик";
-        [SerializeField] private Vector3 nameplateOffset = new Vector3(0f, 2.1f, 0f);
-        [SerializeField] private float characterSize = 0.052f;
-        [SerializeField] private float visibleDistance = 45f;
+        [SerializeField] private Vector3 nameplateOffset = new Vector3(0f, 1.95f, 0f);
+        [SerializeField] private float characterSize = 0.019f;
+        [SerializeField] private float visibleDistance = 35f;
 
         private TextMesh _nicknameMesh;
         private TextMesh _nicknameShadow;
@@ -102,7 +102,7 @@ namespace Atagi.Game.Character
             _nicknameMesh = CreateTextMesh("Nick", parent, new Vector3(0f, 0f, 0f),
                 new Color(0.98f, 0.99f, 1f, 1f), characterSize);
 
-            _skinMesh = CreateTextMesh("Skin", parent, new Vector3(0f, -characterSize * 32f, 0f),
+            _skinMesh = CreateTextMesh("Skin", parent, new Vector3(0f, -characterSize * 5.2f, 0f),
                 new Color(0.95f, 0.84f, 0.56f, 0.95f), characterSize * 0.68f);
 
             ApplyText();
@@ -116,7 +116,7 @@ namespace Atagi.Game.Character
 
             var mesh = go.AddComponent<TextMesh>();
             mesh.font = UI.UiKit.DefaultFont;
-            mesh.fontSize = 72;
+            mesh.fontSize = 48;
             mesh.characterSize = size;
             mesh.anchor = TextAnchor.MiddleCenter;
             mesh.alignment = TextAlignment.Center;

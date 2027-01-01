@@ -70,7 +70,9 @@ namespace Atagi.Game.EditorTools
                 return false;
             }
 
-            ConfigureImport(bodyPath, true);
+            // Humanoid нужен и телу, и клипам: только тогда Unity привязывает анимацию
+            // по «мышцам», а не по путям костей (иначе модель просто стоит).
+            ConfigureImportForAll(true);
 
             Avatar avatar = LoadAvatar(bodyPath);
             bool humanoid = avatar != null && avatar.isValid && avatar.isHuman;
@@ -78,8 +80,8 @@ namespace Atagi.Game.EditorTools
             if (!humanoid)
             {
                 // Риг не смапился в Humanoid (например, кастомные имена костей).
-                // Generic работает с клипами того же скелета — модель всё равно будет двигаться.
-                ConfigureImport(bodyPath, false);
+                // Переключаем на Generic — но тогда нужны клипы с точно таким же скелетом.
+                ConfigureImportForAll(false);
                 avatar = null;
 
                 Debug.LogWarning("[Atagi] Humanoid-маппинг не удался для " + bodyPath +
@@ -184,6 +186,23 @@ namespace Atagi.Game.EditorTools
 
             if (dirty)
                 importer.SaveAndReimport();
+        }
+
+        /// <summary>Приводит к одному типу рига ВСЕ FBX в папке персонажа (тело + клипы).</summary>
+        private static void ConfigureImportForAll(bool humanoid)
+        {
+            if (!AssetDatabase.IsValidFolder(CharacterSourceFolder))
+                return;
+
+            string[] guids = AssetDatabase.FindAssets("t:Model", new[] { CharacterSourceFolder });
+
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+
+                if (path.ToLowerInvariant().EndsWith(".fbx"))
+                    ConfigureImport(path, humanoid);
+            }
         }
 
         private static Avatar LoadAvatar(string modelPath)
@@ -423,7 +442,7 @@ namespace Atagi.Game.EditorTools
                 return null;
 
             var material = new Material(shader) { name = "M_Ryzhik_Body" };
-            var color = new Color(0.76f, 0.49f, 0.32f, 1f);
+            var color = new Color(0.26f, 0.31f, 0.40f, 1f);   // тёмно-синяя зимняя куртка, не «кожа»
 
             if (material.HasProperty("_BaseColor"))
                 material.SetColor("_BaseColor", color);
